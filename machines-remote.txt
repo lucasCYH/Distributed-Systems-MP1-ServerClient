@@ -1,0 +1,10 @@
+1 cluster-vm-01.example.internal 8080
+2 cluster-vm-02.example.internal 8080
+3 cluster-vm-03.example.internal 8080
+4 cluster-vm-04.example.internal 8080
+5 cluster-vm-05.example.internal 8080
+6 cluster-vm-06.example.internal 8080
+7 cluster-vm-07.example.internal 8080
+8 cluster-vm-08.example.internal 8080
+9 cluster-vm-09.example.internal 8080
+10 cluster-vm-10.example.internal 8080
