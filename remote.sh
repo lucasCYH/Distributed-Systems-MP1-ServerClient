@@ -5,12 +5,15 @@ set -u
 REPO=https://github.com/fweilun/Distributed-Systems.git
 DIR=Distributed-Systems
 HOSTS=$(seq 1 10)
+DOMAIN="cluster-vm"
 SSH="ssh -n -o BatchMode=yes -o ConnectTimeout=5"
+SCP="scp -o BatchMode=yes -o ConnectTimeout=5"
+
 
 deploy() {
   for h in $HOSTS; do
     (
-      $SSH cs425-$h "
+      $SSH cluster-vm-${h}.example.internal "
         if [ -d $DIR/.git ]; then
           cd $DIR && git fetch origin && git reset --hard origin/main
         else
@@ -23,11 +26,36 @@ deploy() {
   wait
 }
 
+# used for unit test, delete if need
+push_logs() {
+  id=1
+  for h in $HOSTS; do
+    local_file="./logs/machine.${id}.log"
+    if [ ! -f "$local_file" ]; then
+      echo "[ERROR] $local_file not found locally!"
+      id=$((id+1))
+      continue
+    fi
+
+    (
+      target="cluster-vm-${h}.example.internal"
+      # 明確呼叫 ssh，不要帶 -n
+      ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=5 \
+        "$target" "mkdir -p ~/$DIR/logs && cat > ~/$DIR/logs/machine.${id}.log" < "$local_file" \
+        && echo "[push] $h machine.${id}.log" || echo "[FAIL] $h push log"
+    ) &
+    id=$((id+1))
+  done
+  wait
+}
+
+
+
 start() {
   id=1
   for h in $HOSTS; do
     (
-      $SSH cs425-$h "{ cd $DIR && ./bins/server -i $id; } >/dev/null 2>&1 </dev/null &" \
+      $SSH cluster-vm-${h}.example.internal "{ cd $DIR && ./bins/server -i $id; } >/dev/null 2>&1 </dev/null &" \
         && echo "[start] $h id=$id" || echo "[FAIL] $h"
     ) &
     id=$((id+1))
@@ -38,14 +66,15 @@ start() {
 
 stop() {
   for h in $HOSTS; do
-    $SSH cs425-$h "pkill -f 'bins/server' || true"
+    $SSH cluster-vm-${h}.example.internal "pkill -f 'bins/server' || true"
     echo "[stop] $h"
   done
 }
 
 case "${1:-}" in
-  deploy)  deploy ;;
-  start)   start ;;
-  stop)    stop ;;
-  *) echo "usage: $0 {deploy|start|stop}"; exit 1 ;;
+  deploy)    deploy ;;
+  start)     start ;;
+  stop)      stop ;;
+  push_logs) push_logs;;
+  *) echo "usage: $0 {deploy|start|stop|push_logs}"; exit 1 ;;
 esac
