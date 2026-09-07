@@ -78,7 +78,6 @@ stop() {
   else
   target=$1
   $SSH cluster-vm-${HOSTS[$((target - 1))]}.example.internal "pkill -f 'bins/server' || true"
-  echo "[stop] ${HOSTS[$((target - 1))]}"
   fi
 }
 
