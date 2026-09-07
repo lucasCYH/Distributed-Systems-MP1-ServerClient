@@ -8,6 +8,7 @@ HOSTS=($(seq 1 10))
 DOMAIN="cluster-vm"
 SSH="ssh -n -o BatchMode=yes -o ConnectTimeout=5"
 SCP="scp -o BatchMode=yes -o ConnectTimeout=5"
+USER="cluster_user"
 
 
 deploy() {
@@ -15,7 +16,8 @@ deploy() {
     (
       $SSH cluster-vm-${h}.example.internal "
         if [ -d $DIR/.git ]; then
-          cd $DIR && git fetch origin main && git reset --hard origin/main
+          cd $DIR 
+          # && git fetch origin && git reset --hard origin/main
         else
           git clone $REPO $DIR && cd $DIR
         fi
@@ -72,12 +74,16 @@ stop() {
   if [ -z "${1:-}" ]; then
   id=1
   for h in "${HOSTS[@]}"; do
-    $SSH cluster-vm-${h}.example.internal "pkill -f 'bins/server' || true"
-    echo "[stop] $h"
+    (
+      $SSH cluster-vm-${h}.example.internal "pkill -u $USER -f 'bins/server' || true"
+      echo "[stop] $h"
+    ) &
   done
   else
-  target=$1
-  $SSH cluster-vm-${HOSTS[$((target - 1))]}.example.internal "pkill -f 'bins/server' || true"
+  (
+    target=$1
+    $SSH cluster-vm-${HOSTS[$((target - 1))]}.example.internal "pkill -u $USER -f 'bins/server' || true"
+  ) &
   fi
 }
 
