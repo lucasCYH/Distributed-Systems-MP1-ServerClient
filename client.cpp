@@ -35,7 +35,7 @@ Log_Query receivedData(int socket_fd, int machine_id) {
     }
   }
 
-  result.content = "Machine " + std::to_string(machine_id) + "\nFind lines: " + std::to_string(result.line_num) + "\n" + result.content;
+  result.content = "machine." + std::to_string(machine_id) + ".log" + "\nFind lines: " + std::to_string(result.line_num) + "\n" + result.content;
 
   return result;
 }
@@ -66,7 +66,7 @@ void worker_task(int machine_id, const std::string &query_pattern,
     results[machine_id] = receivedData(sock, machine_id + 1);
   } else {
     perror((machine_cfg[machine_id].ip + " failed\n").c_str());
-    results[machine_id] = Log_Query{machine_id + 1, 0, "Machine " + std::to_string(machine_id + 1) + " failed\n"};
+    results[machine_id] = Log_Query{machine_id + 1, 0, "Machine " + std::to_string(machine_id + 1) + " failed"};
   }
 
   close(sock);
