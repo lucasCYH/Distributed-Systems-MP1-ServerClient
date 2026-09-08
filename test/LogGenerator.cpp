@@ -29,7 +29,7 @@ string timeToString(time_t timeValue) {
   return oss.str();
 }
 
-int main(int argc, char *argv[]) {
+int main(int argc, char *argv[]) { // machine_id, unittest for which percent
   if (argc < 2) {
     cerr << "need to have an input for virtual machine number" << endl;
     return 1;
@@ -80,7 +80,7 @@ int main(int argc, char *argv[]) {
   string randomLogFile[4000];
   random_log_generator(logLevels, modules, httpAction, apiPath, stateCode,
                        IPadress, randomLogFile);
-  int numberOfLine = 300000;
+  int numberOfLine = 600000;
 
   /*
   rare pattern: 1 line on one machine
@@ -89,12 +89,12 @@ int main(int argc, char *argv[]) {
   */
 
   int RareLine = 100014;
-  int frequentRegex = 2000;
-  int offsetSomewhatFrequent = 54;
-  int SomewhatFrequent = 3000;
+  int frequentRegex = 2000; // 0.05%
   int offsetRegex = 83;
-  int frequent = 100;
-  int offsetFrequent = 41;
+  int offsetSomewhatFrequent = 52;
+  int SomewhatFrequent = 100; // TODO: adjustable
+  int frequent = 5; // 20%
+  int offsetFrequent = 1;
   time_t curTime = 1000000000;
   string now = timeToString(curTime);
   string line;
