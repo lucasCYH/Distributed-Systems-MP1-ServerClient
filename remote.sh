@@ -2,7 +2,7 @@
 # usage: ./cluster.sh {deploy|start|stop|status|collect}
 set -u
 
-REPO=https://github.com/fweilun/Distributed-Systems.git
+REPO=https://github.com/lucasCYH/Distributed-Systems-MP1-ServerClient.git
 DIR=Distributed-Systems
 HOSTS=($(seq 1 10))
 DOMAIN="cluster-vm"
@@ -17,7 +17,7 @@ deploy() {
       $SSH cluster-vm-${h}.example.internal "
         if [ -d $DIR/.git ]; then
           cd $DIR 
-          # && git fetch origin && git reset --hard origin/main
+          && git fetch origin && git reset --hard origin/main
         else
           git clone $REPO $DIR && cd $DIR
         fi
