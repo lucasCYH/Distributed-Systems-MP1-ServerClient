@@ -1,18 +1,8 @@
-1. Add this to ~/.ssh/config
+# CS 425 (fa26) repo for .group-mp_.cluster-team
 
-Host cs425-*
-  HostName cluster-%h.example.internal
-  User cluster_user
-  IdentityFile ~/.ssh/cs425
-  StrictHostKeyChecking accept-new
+Group member usernames at initialization time:
 
-2. ssh-keygen -t ed25519 -f ~/.ssh/cs425 -C "cs425 vms"
+- NetID: cluster_user, GitHub username: fweilun
+- NetID: cluster_user, GitHub username: lucasCYH
 
-3. 輸入十台的密碼
-for i in $(seq 1 10); do
-  ssh-copy-id -i ~/.ssh/cs425.pub cs425-$i
-done
-
-./remote.sh deploy: git clone下我們的專案＋make
-./remote.sh start: 執行 ./bins/server -i $id
-./remote.sh stop: Remote server for all machines
+For next steps, please refer to the instructions provided by your course.
