@@ -29,9 +29,9 @@ string timeToString(time_t timeValue) {
   return oss.str();
 }
 
-int main(int argc, char *argv[]) { // machine_id, unittest for which percent
-  if (argc < 2) {
-    cerr << "need to have an input for virtual machine number" << endl;
+int main(int argc, char** argv) { // machine_id, unittest for which percent
+  if (argc < 2 || argc > 3) {
+    cerr << "Usage: LogGenerator [machine_id] [somewhatFrequentValue (optional)]" << endl;
     return 1;
   }
 
@@ -89,11 +89,12 @@ int main(int argc, char *argv[]) { // machine_id, unittest for which percent
   */
 
   int RareLine = 100014;
-  int frequentRegex = 2000; // 0.05%
+  int frequentRegex = 2000; // 0.05% (300 lines)
   int offsetRegex = 83;
   int offsetSomewhatFrequent = 52;
-  int SomewhatFrequent = 100; // TODO: adjustable
-  int frequent = 5; // 20%
+  int SomewhatFrequent = 100; // TODO: adjustable (default: 6000 lines)
+  if (argc == 3) SomewhatFrequent = stoi(argv[2]);
+  int frequent = 5; // 20% (120000 lines)
   int offsetFrequent = 1;
   time_t curTime = 1000000000;
   string now = timeToString(curTime);
