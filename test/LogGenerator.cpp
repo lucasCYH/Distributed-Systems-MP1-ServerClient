@@ -80,7 +80,7 @@ int main(int argc, char** argv) { // machine_id, unittest for which percent
   string randomLogFile[4000];
   random_log_generator(logLevels, modules, httpAction, apiPath, stateCode,
                        IPadress, randomLogFile);
-  int numberOfLine = 600000;
+  int numberOfLine = 500000;
 
   /*
   rare pattern: 1 line on one machine
