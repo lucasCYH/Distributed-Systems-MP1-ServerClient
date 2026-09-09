@@ -32,7 +32,10 @@ deploy() {
       && echo "[ok]   $h" || echo "[FAIL] $h"
     ) &
   done
+
   wait
+
+  ./bins/dispatch_log
 }
 
 
@@ -91,6 +94,8 @@ stop() {
     $SSH cluster-vm-${HOSTS[$((target - 1))]}.example.internal "pkill -9 -u \$USER -x server  >/dev/null 2>&1 || true"
   fi
   wait
+
+  pkill -f \"./bins/server\"
 }
 
 case "${1:-}" in
