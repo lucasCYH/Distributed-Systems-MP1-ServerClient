@@ -17,7 +17,7 @@ string GROUND_TURTH[5] ={"Find lines: 0", "Find lines: 1", "Find lines: 300", "F
 
 void teardown() {
   system("./remote.sh stop");
-  system("rm -r ./logs");
+  system("./cleanup.sh");
 }
 
 bool validtest(string filename, int testnum) {
@@ -41,8 +41,8 @@ bool validtest(string filename, int testnum) {
         if (line != line_found) return false;
       }
       else if (testnum == 2) {
-        if (machine_id != 3 && machine_id != 8 && machine_id != 9 && line != line_found) return false;
-        else if (machine_id == 3 && machine_id == 8 && machine_id == 9 && line != line_not_found) return false;
+        if ((machine_id == 3 || machine_id == 8 || machine_id == 9) && line != line_found) return false;
+        else if (machine_id != 3 && machine_id != 8 && machine_id != 9 && line != line_not_found) return false;
       }
       else if (testnum == 3) {
         if (line != line_found) return false;
@@ -62,6 +62,7 @@ bool validFaultTolerant (string filename) {
   string machine_line = "machine." + to_string(machine_id) + ".log";
   string line_found = GROUND_TURTH[4];
   string line_failed = "connection failed";
+  string line_fail_in_mid = "Connection lost mid-query";
   ifstream output(filename);
   string line;
   getline(output, line);
@@ -69,7 +70,9 @@ bool validFaultTolerant (string filename) {
 
   while(getline(output, line)) {
     if (line == machine_line){
-      if ((machine_id == 3 || machine_id == 8) && line != line_failed) return false;
+      getline(output, line);
+      if (machine_id == 3 && line != line_failed) return false;
+      else if (machine_id == 8 && line != line_fail_in_mid) return false;
       else if (machine_id != 3 && machine_id != 8 && line != line_found) return false;
       
       machine_id++;
@@ -100,20 +103,15 @@ void dispatch_logs() {
 }
 
 int main(int argc, char** argv) {
-  envSetup();
   // dispatch_logs();
+  // return 0;
+  envSetup();
+  
 
   string PATTERN[5] = {"FATAL_CORE_DUMP_CORRUPT_BUFFER_9999",
                        "USER_SESSION_ERR_AUTH_CODE_[0-9]{4}",
                        "DATABASE_TRANSACTION_TIMEOUT_WARN",
                        "HTTP_REQUEST_GET_INDEX_SUCCESS_200", ""};
-
-  string filename = "test_result.txt";
-  ofstream file(filename);
-  if (!file.is_open()) {
-    cerr << "Error: Cannot open " << filename << endl;
-    exit(1);
-  }
 
   for (int num = 0; num < 6; num++) {
     string pass_command = "| ./bins/client > temp.txt";
@@ -125,12 +123,16 @@ int main(int argc, char** argv) {
     else if (num == 4)
       command = command + "grep 20 \"" + pass_command;
     else if (num == 5) {
-      system("./remote.sh 3");
-      system("./remote.sh 8");
+      system("./remote.sh stop 3");
       command = command + "grep " + PATTERN[3] + "\" " + pass_command;
     }
 
-    system(command.c_str());
+    if (num == 5) { // stop the server  while
+      command = command + " & sleep 0.2; ./remote.sh stop 8; wait";
+      system(command.c_str());
+    }
+    else system(command.c_str());
+    
 
     bool is_passed = true;
     cout << "Evaluating result " << num + 1 << "..." << endl;
@@ -179,15 +181,16 @@ int main(int argc, char** argv) {
     } else if (num == 5) { // test for frequent patterns with fault-tolerance
         if (! validFaultTolerant("temp.txt")) {
           is_passed = false;
+          cout << "Test " << num + 1 << " is not passed." << endl;
           break;
         }
     }
     
 
     if (is_passed) {
-      file << "Test " << num + 1 << " is passed." << endl << endl;
+      cout << "Test " << num + 1 << " is passed." << endl << endl;
     } else {
-      file << "Test " << num + 1 << " is not passed." << endl;
+      cout << "Test " << num + 1 << " is not passed." << endl;
     }
 
     if (num == 5) {
@@ -196,6 +199,5 @@ int main(int argc, char** argv) {
     }
   }
 
-  file.close();
   teardown();
 }

@@ -34,6 +34,9 @@ $(BINDIR)/LogGenerator: $(TESTDIR)/LogGenerator.cpp | $(BINDIR)
 $(BINDIR)/UnitTest: $(TESTDIR)/UnitTest.cpp | $(BINDIR)
 	$(CXX) $(CXXFLAGS) $< -o $@
 
+$(BINDIR)/dispatch_log: $(TESTDIR)/dispatch_log.cpp | $(BINDIR)
+	$(CXX) $(CXXFLAGS) $< -o $@
+
 test: $(BINS) | $(LOGDIR)
 	./$(BINDIR)/UnitTest
 

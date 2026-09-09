@@ -2,7 +2,7 @@
 # usage: ./cluster.sh {deploy|start|stop|status|collect}
 set -u
 
-REPO=https://github.com/lucasCYH/Distributed-Systems-MP1-ServerClient.git
+REPO="git@github.com:lucasCYH/Distributed-Systems-MP1-ServerClient"
 DIR=Distributed-Systems
 HOSTS=($(seq 1 10))
 DOMAIN="cluster-vm"
@@ -12,21 +12,30 @@ USER="cluster_user"
 
 
 deploy() {
+  local EXCLUDE_OPTS=(
+    --exclude='.git'
+    --exclude='*.o'
+    --exclude='bins/'
+    --exclude='logs/'
+  )
+
+  local RSYNC_SSH="ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+
   for h in "${HOSTS[@]}"; do
     (
-      $SSH cluster-vm-${h}.example.internal "
-        if [ -d $DIR/.git ]; then
-          cd $DIR 
-          && git fetch origin && git reset --hard origin/main
-        else
-          git clone $REPO $DIR && cd $DIR
-        fi
-        make
-      " && echo \"[ok]   $h\" || echo \"[FAIL] $h\"
+      target="${USER}@${DOMAIN}-${h}.example.internal"
+      $SSH "$target" "mkdir -p ~/$DIR" >/dev/null 2>&1 && \
+      rsync -az --delete "${EXCLUDE_OPTS[@]}" \
+        -e "$RSYNC_SSH" \
+        ./ "$target:~/$DIR/" && \
+      $SSH "$target" "cd ~/$DIR && make clean && make" \
+      && echo "[ok]   $h" || echo "[FAIL] $h"
     ) &
   done
   wait
 }
+
+
 
 # used for unit test, delete if need
 push_logs() {
@@ -68,7 +77,6 @@ start() {
   fi
   wait
 }
-
 
 stop() {
   if [ -z "${1:-}" ]; then
