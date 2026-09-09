@@ -78,14 +78,6 @@ void worker_task(int machine_id, const std::string &query_pattern,
 
 int main(int argc, char **argv) {
   std::string machine_path = REMOTE_MACHINES_PATH;
-  for (int i = 1; i < argc; ++i) {
-    if (strcmp(argv[i], "--local") == 0) {
-      machine_path = LOCAL_MACHINES_PATH;
-    } else {
-      printf("Unknown argument: %s\n", argv[i]);
-      return 1;
-    }
-  }
   Metrics::init("client", -1);
 
   // int listener, server_remain = 0, select_res;
