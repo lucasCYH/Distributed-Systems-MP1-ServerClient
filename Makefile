@@ -8,7 +8,8 @@ BINDIR  = bins
 LOGDIR  = logs
 
 BINS = $(BINDIR)/server $(BINDIR)/client \
-       $(BINDIR)/LogGenerator $(BINDIR)/UnitTest
+       $(BINDIR)/LogGenerator $(BINDIR)/UnitTest \
+	   $(BINDIR)/dispatch_log
 OBJS = $(BINDIR)/machine.o $(BINDIR)/metrics.o
 
 all: $(BINS)
