@@ -106,7 +106,6 @@ int main(int argc, char **argv) {
 
   std::string command;
   getline(std::cin, command);
-  std::cout << command << std::endl;
   int com_size = command.size();
 
   // memset(&hints, 0, sizeof(hints));

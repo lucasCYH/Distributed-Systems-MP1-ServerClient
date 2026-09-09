@@ -17,7 +17,6 @@ string GROUND_TURTH[5] ={"Find lines: 0", "Find lines: 1", "Find lines: 300", "F
 
 void teardown() {
   system("./remote.sh stop");
-  system("./cleanup.sh");
 }
 
 bool validtest(string filename, int testnum) {
@@ -114,7 +113,7 @@ int main(int argc, char** argv) {
                        "HTTP_REQUEST_GET_INDEX_SUCCESS_200", ""};
 
   for (int num = 0; num < 6; num++) {
-    string pass_command = "| ./bins/client > temp.txt";
+    string pass_command = "| ./bins/client > test" + to_string(num + 1) + ".txt";
     string command = "echo \"";
     if (num == 0 || num == 2 || num == 3)
       command = command + "grep " + PATTERN[num] + "\" " + pass_command;
@@ -146,7 +145,7 @@ int main(int argc, char** argv) {
 
         // file << "Machine " << res.machine_id << ":" << res.content << endl;
 
-      if (! validtest("temp.txt", num)) {
+      if (! validtest("test1.txt", num)) {
         is_passed = false;
         break;
       }
@@ -157,7 +156,7 @@ int main(int argc, char** argv) {
         //   break;
         // }
 
-      if (! validtest("temp.txt", num)) {
+      if (! validtest("test2.txt", num)) {
         is_passed = false;
         break;
       }
@@ -165,13 +164,13 @@ int main(int argc, char** argv) {
         // file << "Machine " << res.machine_id << ":" << res.content << endl;
 
     } else if (num == 2) { // test for somehow frequent patterns
-      if (! validtest("temp.txt", num)) {
+      if (! validtest("test3.txt", num)) {
         is_passed = false;
         break;
       }
 
     } else if (num == 3) { // test for frequent patterns
-        if (! validtest("temp.txt", num)) {
+        if (! validtest("test4.txt", num)) {
           is_passed = false;
           break;
         }
@@ -179,7 +178,7 @@ int main(int argc, char** argv) {
     } else if (num == 4) { // test for large output (>65536 chars)
         ;
     } else if (num == 5) { // test for frequent patterns with fault-tolerance
-        if (! validFaultTolerant("temp.txt")) {
+        if (! validFaultTolerant("test6.txt")) {
           is_passed = false;
           cout << "Test " << num + 1 << " is not passed." << endl;
           break;
