@@ -27,8 +27,6 @@ int main(int argc, char **argv) {
         return 1;
       }
       machine_id = atoi(argv[++i]);
-    } else if (strcmp(argv[i], "--local") == 0) {
-      machine_path = LOCAL_MACHINES_PATH;
     } else {
       printf("Unknown argument: %s\n", argv[i]);
       return 1;

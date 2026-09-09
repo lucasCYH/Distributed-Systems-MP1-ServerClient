@@ -76,16 +76,8 @@ void worker_task(int machine_id, const std::string &query_pattern,
   close(sock);
 }
 
-int main(int argc, char **argv) {
+int main() {
   std::string machine_path = REMOTE_MACHINES_PATH;
-  for (int i = 1; i < argc; ++i) {
-    if (strcmp(argv[i], "--local") == 0) {
-      machine_path = LOCAL_MACHINES_PATH;
-    } else {
-      printf("Unknown argument: %s\n", argv[i]);
-      return 1;
-    }
-  }
   Metrics::init("client", -1);
 
   // int listener, server_remain = 0, select_res;
@@ -106,7 +98,6 @@ int main(int argc, char **argv) {
 
   std::string command;
   getline(std::cin, command);
-  int com_size = command.size();
 
   // memset(&hints, 0, sizeof(hints));
   // hints.ai_family = AF_UNSPEC;
@@ -119,16 +110,18 @@ int main(int argc, char **argv) {
     if (c == ',')
       c = ';'; // for CSV decoding
   Metrics::resolve_request(command, false);
-  Metrics::Timer full_timer("full", "cmd=" + tag);
   
-
-  for (int i = 0 ; i < machine_cfgs.size() ; i++) {
+  
+  for (size_t i = 0 ; i < machine_cfgs.size() ; i++) {
     threads.emplace_back(worker_task, i, command, std::ref(machine_cfgs), std::ref(results));
   }
 
-  for (auto &t : threads) {
-    if (t.joinable())
-    t.join();
+  {
+    Metrics::Timer full_timer("full", "cmd=" + tag);
+    for (auto &t : threads) {
+      if (t.joinable())
+      t.join();
+    }
   }
 
   for (const auto &res : results) {
