@@ -101,7 +101,7 @@ void dispatch_logs() {
   system("./remote.sh push_logs");
 }
 
-int main(int argc, char** argv) {
+int main() {
   // dispatch_logs();
   // return 0;
   envSetup();
