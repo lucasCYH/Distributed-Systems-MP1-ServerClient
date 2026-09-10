@@ -15,6 +15,8 @@
 
 #define PORT 9080
 
+const std::string DELIMITER = "\n__STREAM_COMPLETE__\n";
+
 struct Log_Query {
   int machine_id = 0;
   int line_num = 0;
@@ -35,8 +37,14 @@ Log_Query receivedData(int socket_fd, int machine_id) {
     }
   }
 
-  if (bytes_read < 0) result.line_num = -1;
-  result.content = "machine." + std::to_string(machine_id) + ".log" + "\nFind lines: " + std::to_string(result.line_num) + "\n" + result.content;
+  if (result.content.compare(result.content.size() - DELIMITER.size(), DELIMITER.size(), DELIMITER) != 0) {
+    result.line_num = -1;
+  } else {
+    result.line_num = result.line_num - 2;
+    result.content = "machine." + std::to_string(machine_id) + ".log" + "\nFind lines: " + std::to_string(result.line_num) + "\n" + result.content;
+    result.content.resize(result.content.size() - DELIMITER.size());
+  }
+  
 
   return result;
 }
@@ -66,11 +74,11 @@ void worker_task(int machine_id, const std::string &query_pattern,
     shutdown(sock, SHUT_WR);
     results[machine_id] = receivedData(sock, machine_id + 1);
     if (results[machine_id].line_num == -1) {
-      results[machine_id].content = "machine." + std::to_string(machine_id) + ".log\n" + "Connection lost mid-query\n";
+      results[machine_id].content = "machine." + std::to_string(machine_id + 1) + ".log\n" + "Connection lost mid-query\n";
     }
   } else {
     perror((machine_cfg[machine_id].ip + " failed\n").c_str());
-    results[machine_id] = Log_Query{machine_id + 1, 0, "machine." + std::to_string(machine_id) + ".log\n" + "connection failed\n"};
+    results[machine_id] = Log_Query{machine_id + 1, 0, "machine." + std::to_string(machine_id + 1) + ".log\n" + "connection failed\n"};
   }
 
   close(sock);

@@ -95,11 +95,13 @@ int main(int argc, char **argv) {
       req += " ./logs/machine." + std::to_string(machine_id) + ".log";
       std::cout << req << std::endl;
       FILE *result = popen(req.c_str(), "r");
+      // sleep(1);
       while ((bytes = fread(buffer, 1, sizeof(buffer), result)) > 0) {
         send(target_fd, buffer, bytes, 0);
         total += bytes;
       }
       pclose(result);
+      send(target_fd, "\n__STREAM_COMPLETE__\n", sizeof("\n__STREAM_COMPLETE__\n") - 1, 0);
       t.extra = "bytes=" + std::to_string(total);
     } // Timer 在此解構寫檔
     printf("Machine %d complete.\n", machine_id);

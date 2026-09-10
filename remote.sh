@@ -91,7 +91,8 @@ stop() {
   done
   else
     target=$1
-    $SSH cluster-vm-${HOSTS[$((target - 1))]}.example.internal "pkill -9 -u \$USER -x server  >/dev/null 2>&1 || true"
+    $SSH cluster-vm-${HOSTS[$((target - 1))]}.example.internal "pkill -9 -u \$USER -x server  >/dev/null 2>&1 || true" \
+    && echo "[stop] ${HOSTS[$((target - 1))]} id=$target" || echo "[FAIL] $target"
   fi
   wait
 

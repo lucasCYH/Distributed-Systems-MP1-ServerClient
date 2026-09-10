@@ -13,8 +13,8 @@
 
 using namespace std;
 int NUM_OF_MACHINE = 10;
-string GROUND_TURTH[5] ={"Find lines: 0", "Find lines: 1", "Find lines: 300", "Find lines: 6000", "Find lines: 120000"};
-
+string GROUND_TURTH [6] ={"Find lines: 0", "Find lines: 1", "Find lines: 250", "Find lines: 5000", "Find lines: 100000", "Finds lines:500000"};
+// 
 void teardown() {
   system("./remote.sh stop");
 }
@@ -123,11 +123,12 @@ int main() {
       command = command + "grep 20 \"" + pass_command;
     else if (num == 5) {
       system("./remote.sh stop 3");
-      command = command + "grep " + PATTERN[3] + "\" " + pass_command;
+      command = "(" + command + "grep " + PATTERN[3] + "\" " + pass_command + ")";
     }
 
     if (num == 5) { // stop the server  while
-      command = command + " & sleep 0.2; ./remote.sh stop 8; wait";
+      command = command + " & sleep 0.02; ./remote.sh stop 8; wait";
+      cout << command << endl;
       system(command.c_str());
     }
     else system(command.c_str());
