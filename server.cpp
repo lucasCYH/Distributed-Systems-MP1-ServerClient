@@ -15,6 +15,9 @@
 #define PORT 9080
 #define BACKLOG 20
 
+bool MID_INTERRPUT_TEST = false;
+std::string DELIMITER = "-slow";
+
 // The users assign a single machine id to this program.
 int main(int argc, char **argv) {
   int machine_id = -1;
@@ -92,14 +95,19 @@ int main(int argc, char **argv) {
       Metrics::Timer t("grep_exec_time");
       long long total = 0;
       while(! req.empty() && (req.back() == '\n' || req.back() == '\r')) req.pop_back();
+      if (req.compare(req.size() - DELIMITER.size(), DELIMITER.size(), DELIMITER) == 0) {
+        req.resize(req.size() - (DELIMITER.size()));
+        MID_INTERRPUT_TEST = true;
+      }
+      
       req += " ./logs/machine." + std::to_string(machine_id) + ".log";
-      std::cout << req << std::endl;
       FILE *result = popen(req.c_str(), "r");
       while ((bytes = fread(buffer, 1, sizeof(buffer), result)) > 0) {
         send(target_fd, buffer, bytes, 0);
         total += bytes;
       }
       pclose(result);
+      if (MID_INTERRPUT_TEST) sleep(1);
       send(target_fd, "\n__STREAM_COMPLETE__\n", sizeof("\n__STREAM_COMPLETE__\n") - 1, 0);
       t.extra = "bytes=" + std::to_string(total);
     } // Timer 在此解構寫檔

@@ -33,6 +33,7 @@ bool validtest(string filename, int testnum) {
 
   while(getline(output, line)) {
     if (line == machine_line){
+      cout << line << endl;
       getline(output, line);
       if (testnum == 0) {
         if (machine_id == 7 && line != line_found) return false;
@@ -50,10 +51,11 @@ bool validtest(string filename, int testnum) {
       }
       else if (testnum ==  4) {
         if (machine_id == 3 && line != line_failed) return false;
-        else if (machine_id == 8 && line != line_fail_in_mid) return false;
-        else if (machine_id != 3 && machine_id != 8 && line != line_found) return false;
+        if (machine_id == 8 && line != line_fail_in_mid) return false;
+        if (machine_id != 3 && machine_id != 8 && line != line_found) return false;
         
-        machine_id++;
+        std::cout << line << endl;
+        
         machine_line = "machine." + to_string(machine_id) + ".log";
       }
       
@@ -103,7 +105,7 @@ int main() {
       command = command + "grep -E " + PATTERN[num] + "\" " + pass_command;
     else if (num == 4) {
       system("./remote.sh stop 3");
-      command = "(" + command + "grep 20 \"" + pass_command + ") & sleep 0.02; ./remote.sh stop 8; wait";
+      command = "(" + command + "grep 20 -slow\"" + pass_command + ") & sleep 0.005; ./remote.sh stop 8; wait";
     }
 
     system(command.c_str());

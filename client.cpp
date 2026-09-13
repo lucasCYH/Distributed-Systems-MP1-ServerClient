@@ -23,6 +23,9 @@ struct Log_Query {
   std::string content;
 };
 
+int max(int a, int b) {
+  return a >= b ? a : b;
+}
 
 Log_Query receivedData(int socket_fd, int machine_id) {
   Log_Query result;
@@ -41,7 +44,7 @@ Log_Query receivedData(int socket_fd, int machine_id) {
     result.line_num = -1;
   } else {
     result.line_num = result.line_num - 2;
-    result.content = "machine." + std::to_string(machine_id) + ".log" + "\nFind lines: " + std::to_string(result.line_num) + "\n" + result.content;
+    result.content = "machine." + std::to_string(machine_id) + ".log" + "\nFind lines: " + std::to_string(max(result.line_num, 0)) + "\n" + result.content;
     result.content.resize(result.content.size() - DELIMITER.size());
   }
   
@@ -132,9 +135,22 @@ int main() {
     }
   }
 
+  std::vector<int> summary;
+
   for (const auto &res : results) {
     std::cout << res.content;
+    summary.push_back(res.line_num);
   }
+
+  std::cout << "\nSummary:" << std::endl;
+  int sum = 0;
+
+  for (int i = 0 ; i < summary.size() ; i++) {
+    std::cout << "machine." + std::to_string(i + 1) + "log: " + std::to_string(max(summary[i], 0)) << std::endl;
+    sum = sum + max(0, summary[i]);
+  }
+
+  std::cout << "Total: " + std::to_string(sum) << std::endl;
 
   // for (auto &cfg : machine_cfgs) {
   //   if (getaddrinfo(cfg.ip.c_str(), cfg.port.c_str(), &hints, &res) != 0) {
