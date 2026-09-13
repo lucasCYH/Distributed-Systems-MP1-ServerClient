@@ -105,10 +105,7 @@ int main(int argc, char **argv) {
     }
 
     std::string req(command, n);
-    while (!req.empty() && (req.back() == '\n' || req.back() == '\r'))
-      req.pop_back();
     Metrics::resolve_request(req, true);
-    req += " ./logs/machine." + std::to_string(machine_id) + ".log";
 
     {
       Metrics::Timer t(req.c_str());
@@ -118,6 +115,7 @@ int main(int argc, char **argv) {
         req.resize(req.size() - (DELIMITER.size()));
         MID_INTERRPUT_TEST = true;
       }
+      req += " ./logs/machine." + std::to_string(machine_id) + ".log";
       // execute the command directory, may cause safety issues but we ignore
       // that for now.
       FILE *result = popen(req.c_str(), "r");
@@ -129,9 +127,9 @@ int main(int argc, char **argv) {
       if (MID_INTERRPUT_TEST) sleep(1);
       send(target_fd, "\n__STREAM_COMPLETE__\n", sizeof("\n__STREAM_COMPLETE__\n") - 1, 0);
       t.extra = "bytes=" + std::to_string(total);
-    } // Timer 在此解構寫檔
+    }
     printf("Machine %d complete.\n", machine_id);
-    close(target_fd); // metrics 先落地，才讓 client 看到 EOF
+    close(target_fd);
   }
 
   return 0;

@@ -18,15 +18,12 @@
 
 const std::string DELIMITER = "\n__STREAM_COMPLETE__\n";
 
+// line_num: >= 0 success, -1: fails.
 struct Log_Query {
   int machine_id = 0;
   int line_num = 0;
   std::string content;
 };
-
-int max(int a, int b) {
-  return a >= b ? a : b;
-}
 
 Log_Query receivedData(int socket_fd, int machine_id) {
   Log_Query result;
@@ -41,22 +38,15 @@ Log_Query receivedData(int socket_fd, int machine_id) {
   int content_size = result.content.size();
   int delimiter_size = DELIMITER.size();
 
-  if (content_size >= delimiter_size &&
+  if (bytes_read < 0 || (content_size >= delimiter_size &&
       result.content.compare(content_size - delimiter_size, delimiter_size,
-                             DELIMITER) != 0) {
+                             DELIMITER) != 0)) {
     result.line_num = -1;
   } else {
     result.line_num = result.line_num - 2;
     result.content = "machine." + std::to_string(machine_id) + ".log" + "\nFind lines: " + std::to_string(result.line_num) + "\n" + result.content;
-    result.content.resize(result.content.size() - DELIMITER.size());
+    result.content.resize(result.content.size() - delimiter_size);
   }
-  
-  if (bytes_read < 0)
-    result.line_num = -1;
-  result.content = "machine." + std::to_string(machine_id) + ".log" +
-                     "\nFind lines: " + std::to_string(result.line_num) + "\n" +
-                     result.content;
-    result.content.resize(content_size - delimiter_size);
 
   return result;
 }
@@ -161,8 +151,8 @@ int main() {
   int sum = 0;
 
   for (size_t i = 0 ; i < summary.size() ; i++) {
-    std::cout << "machine." + std::to_string(i + 1) + "log: " + std::to_string(max(summary[i], 0)) << std::endl;
-    sum = sum + max(0, summary[i]);
+    std::cout << "machine." + std::to_string(i + 1) + ".log: " + std::to_string(std::max(summary[i], 0)) << std::endl;
+    sum = sum + std::max(0, summary[i]);
   }
 
   std::cout << "Total: " + std::to_string(sum) << std::endl;
