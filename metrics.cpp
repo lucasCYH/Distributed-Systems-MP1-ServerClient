@@ -12,12 +12,12 @@ void Metrics::init(const char *role, int id) {
   g_tag = std::string(role) + "," + std::to_string(id);
   g_path = "metrics/" + std::string(role) + "." + std::to_string(id) +
            ".metrics.log";
-  // append：client 是一次 query 一個 process，用 "w" 會洗掉前幾次的資料。
-  // 要重來就砍掉 metrics/ 目錄。
   if (FILE *f = fopen(g_path.c_str(), "a"))
     fclose(f);
 }
 
+// If this is set to false any where in the program, then nothing would be
+// recorded ever since.
 void Metrics::set_enabled(bool on) { g_enabled = on; }
 
 void Metrics::resolve_request(std::string &req, bool drop) {
@@ -29,6 +29,7 @@ void Metrics::resolve_request(std::string &req, bool drop) {
   }
 }
 
+// Record the metrics to metrics folder.
 void Metrics::record(const char *name, int64_t value_us,
                      const std::string &extra) {
   if (!g_enabled || g_path.empty())
@@ -41,5 +42,5 @@ void Metrics::record(const char *name, int64_t value_us,
               std::chrono::system_clock::now().time_since_epoch())
               .count(),
           g_tag.c_str(), name, (long long)value_us, extra.c_str());
-  fclose(f); // flush
+  fclose(f);
 }

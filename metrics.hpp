@@ -5,18 +5,17 @@
 
 namespace Metrics {
 
-// 開檔（清空重來）。只做「準備寫入的地方」，不代表會開始記錄。
 void init(const char *role, int id);
 
-// 每個 request 切換一次。init() 之後預設是關的。
 void set_enabled(bool on);
 
 void record(const char *name, int64_t value_us, const std::string &extra = "");
 
 void resolve_request(std::string &req, bool drop);
 
+// RAII timer that auto records the value when it is dropped.
 struct Timer {
-  explicit Timer(const char *n, std::string e = "")
+  Timer(const char *n, std::string e = "")
       : name(n), extra(std::move(e)), t0(std::chrono::steady_clock::now()) {}
   ~Timer() {
     record(name,

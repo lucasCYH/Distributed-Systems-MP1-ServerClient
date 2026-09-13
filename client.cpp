@@ -38,20 +38,25 @@ Log_Query receivedData(int socket_fd, int machine_id) {
     result.content.append(buffer, bytes_read);
     result.line_num += std::count(buffer, buffer + bytes_read, '\n');
   }
+  int content_size = result.content.size();
+  int delimiter_size = DELIMITER.size();
 
-  if (result.content.compare(result.content.size() - DELIMITER.size(), DELIMITER.size(), DELIMITER) != 0) {
+  if (content_size >= delimiter_size &&
+      result.content.compare(content_size - delimiter_size, delimiter_size,
+                             DELIMITER) != 0) {
     result.line_num = -1;
   } else {
     result.line_num = result.line_num - 2;
-    result.content = "machine." + std::to_string(machine_id) + ".log" + "\nFind lines: " + std::to_string(max(result.line_num, 0)) + "\n" + result.content;
+    result.content = "machine." + std::to_string(machine_id) + ".log" + "\nFind lines: " + std::to_string(result.line_num) + "\n" + result.content;
     result.content.resize(result.content.size() - DELIMITER.size());
   }
   
   if (bytes_read < 0)
     result.line_num = -1;
   result.content = "machine." + std::to_string(machine_id) + ".log" +
-                   "\nFind lines: " + std::to_string(result.line_num) + "\n" +
-                   result.content;
+                     "\nFind lines: " + std::to_string(result.line_num) + "\n" +
+                     result.content;
+    result.content.resize(content_size - delimiter_size);
 
   return result;
 }
@@ -60,8 +65,8 @@ void worker_task(int machine_id, const std::string &query_pattern,
                  std::vector<machine_config> &machine_cfg,
                  std::vector<Log_Query> &results) {
 
-  // The kernel allocates a new socket data structure in kernel space and returns you an fd
-  // SOCK_STREAM: allow streaming, other file properties.
+  // The kernel allocates a new socket data structure in kernel space and
+  // returns you an fd SOCK_STREAM: allow streaming, other file properties.
   int sock = socket(AF_INET, SOCK_STREAM, 0);
   if (sock < 0)
     return;
@@ -95,14 +100,16 @@ void worker_task(int machine_id, const std::string &query_pattern,
     // I/O run in parallel
     results[machine_id] = receivedData(sock, machine_id + 1);
     if (results[machine_id].line_num == -1) {
-      results[machine_id].content = "machine." + std::to_string(machine_id + 1) +
-                                    ".log\n" + "Connection lost mid-query\n";
+      results[machine_id].content = "machine." +
+                                    std::to_string(machine_id + 1) + ".log\n" +
+                                    "Connection lost mid-query\n";
     }
   } else {
     perror((machine_cfg[machine_id].ip + " failed\n").c_str());
-    results[machine_id] = Log_Query{machine_id + 1, 0,
-                                    "machine." + std::to_string(machine_id + 1) +
-                                        ".log\n" + "connection failed\n"};
+    results[machine_id] =
+        Log_Query{machine_id + 1, 0,
+                  "machine." + std::to_string(machine_id + 1) + ".log\n" +
+                      "connection failed\n"};
   }
 
   close(sock);
@@ -153,7 +160,7 @@ int main() {
   std::cout << "\nSummary:" << std::endl;
   int sum = 0;
 
-  for (int i = 0 ; i < summary.size() ; i++) {
+  for (size_t i = 0 ; i < summary.size() ; i++) {
     std::cout << "machine." + std::to_string(i + 1) + "log: " + std::to_string(max(summary[i], 0)) << std::endl;
     sum = sum + max(0, summary[i]);
   }
