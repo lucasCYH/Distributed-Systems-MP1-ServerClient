@@ -23,6 +23,7 @@ int main(int argc, char **argv) {
   int machine_id = -1;
   std::string machine_path = REMOTE_MACHINES_PATH;
 
+  // Parse the input for assigned machine.
   for (int i = 1; i < argc; ++i) {
     if (strcmp(argv[i], "-i") == 0) {
       if (i + 1 >= argc) {
@@ -39,6 +40,8 @@ int main(int argc, char **argv) {
     printf("Usage: %s -i <machine_id> [--remote]\n", argv[0]);
     return 1;
   }
+
+  // Metrics setup
   Metrics::init("server", machine_id);
 
   // machine_config: returns the id, ip, port for each machine_id
@@ -53,27 +56,29 @@ int main(int argc, char **argv) {
   memset(&hints, 0, sizeof(hints));
   hints.ai_family = AF_UNSPEC;
   hints.ai_socktype = SOCK_STREAM;
+  // would be assigned to 0.0.0.0 this allows all connection sources. ex. network card, devices.
   hints.ai_flags = AI_PASSIVE;
-  // NULL + AI_PASSIVE => 分配0.0.0.0:port 內外網來的封包都收
-  std::cout << "DEBUG: " << cfg.port << std::endl;
+  // NULL + AI_PASSIVE => 0.0.0.0:port
   int rv = getaddrinfo(NULL, cfg.port.c_str(), &hints, &res);
   if (rv != 0) {
     printf("getaddrinfo fails: %d\n", rv);
     return 1;
   }
 
-  // socket is represented by a file that is fd, stdin:1, ...
+  // The kernel allocates a new socket data structure in kernel space and returns you an fd
   sockfd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
   if (sockfd == -1)
     printf("Socket creation fails: %d\n", errno);
 
-  // bind: register the destination addr to kernel space, connected by sockfd.
+  // The kernel takes that existing socket and writes a local (IP, port) into its structure, then records in an internal table
   if (bind(sockfd, res->ai_addr, res->ai_addrlen) == -1) {
     printf("Socket bind fails: %d\n", errno);
   }
   freeaddrinfo(res);
 
   // Open the listening process for kernel.
+  // 1. Mark the socket as PASSIVE
+  // 2. Creates a queue for letting new connections arrive. Waiting in the queue for accept.
   listen(sockfd, BACKLOG);
   if (fcntl(sockfd, F_SETFD, FD_CLOEXEC) == -1)
     printf("fcntl FD_CLOEXEC fails: %d\n", errno);
@@ -88,7 +93,7 @@ int main(int argc, char **argv) {
       close(target_fd);
       continue;
     }
-    // command[n] = '\0';
+
     std::string req(command, n);
     Metrics::resolve_request(req, true);
     {
