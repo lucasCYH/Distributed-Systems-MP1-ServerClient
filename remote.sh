@@ -53,9 +53,8 @@ push_logs() {
 
     (
       target="cluster-vm-${h}.example.internal"
-      # 明確呼叫 ssh，不要帶 -n
       ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=5 \
-        "$target" "mkdir -p ~/$DIR/logs && cat > ~/$DIR/logs/machine.${id}.log" < "$local_file" \
+        "$target" "mkdir -p ~/$DIR/logs && cat > ~/$DIR/MP1 Demo Data/machine.${id}.log" < "$local_file" \
         && echo "[push] $h machine.${id}.log" || echo "[FAIL] $h push log"
     ) &
     id=$((id+1))

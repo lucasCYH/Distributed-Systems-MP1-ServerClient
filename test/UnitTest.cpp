@@ -32,8 +32,7 @@ bool validtest(string filename, int testnum) {
   if (line != "machine count: 10") return false;
 
   while(getline(output, line)) {
-    if (line == machine_line){
-      cout << line << endl;
+    if (line == machine_line) {
       getline(output, line);
       if (testnum == 0) {
         if (machine_id == 7 && line != line_found) return false;
@@ -51,12 +50,8 @@ bool validtest(string filename, int testnum) {
       }
       else if (testnum ==  4) {
         if (machine_id == 3 && line != line_failed) return false;
-        if (machine_id == 8 && line != line_fail_in_mid) return false;
-        if (machine_id != 3 && machine_id != 8 && line != line_found) return false;
-        
-        std::cout << line << endl;
-        
-        machine_line = "machine." + to_string(machine_id) + ".log";
+        else if ((machine_id == 8  || machine_id == 5) && line != line_fail_in_mid) return false;
+        else if (machine_id != 3 && machine_id != 8 && machine_id != 5 && line != line_found) return false;
       }
       
       machine_id++;

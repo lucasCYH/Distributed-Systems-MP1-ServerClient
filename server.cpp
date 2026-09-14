@@ -11,12 +11,12 @@
 
 #include "machine.hpp"
 #include "metrics.hpp"
+#include "protocol.hpp"
 
 #define PORT 9080
 #define BACKLOG 20
 
 bool MID_INTERRPUT_TEST = false;
-std::string DELIMITER = "-slow";
 
 // The users assign a single machine id to this program.
 int main(int argc, char **argv) {
@@ -110,11 +110,7 @@ int main(int argc, char **argv) {
     {
       Metrics::Timer t(req.c_str());
       long long total = 0;
-      while(! req.empty() && (req.back() == '\n' || req.back() == '\r')) req.pop_back();
-      if (req.compare(req.size() - DELIMITER.size(), DELIMITER.size(), DELIMITER) == 0) {
-        req.resize(req.size() - (DELIMITER.size()));
-        MID_INTERRPUT_TEST = true;
-      }
+      MID_INTERRPUT_TEST = Protocol::is_delay(req);
       req += " ./logs/machine." + std::to_string(machine_id) + ".log";
       // execute the command directory, may cause safety issues but we ignore
       // that for now.
@@ -124,7 +120,10 @@ int main(int argc, char **argv) {
         total += bytes;
       }
       pclose(result);
-      if (MID_INTERRPUT_TEST) sleep(1);
+      if (MID_INTERRPUT_TEST) {
+        if (machine_id == 8) sleep(1);
+        if (machine_id == 5) sleep(5);
+      };
       send(target_fd, "\n__STREAM_COMPLETE__\n", sizeof("\n__STREAM_COMPLETE__\n") - 1, 0);
       t.extra = "bytes=" + std::to_string(total);
     }

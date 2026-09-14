@@ -23,7 +23,7 @@ $(BINDIR)/machine.o: machine.cpp machine.hpp | $(BINDIR)
 $(BINDIR)/metrics.o: metrics.cpp metrics.hpp | $(BINDIR)
 	$(CXX) $(CXXFLAGS) -c metrics.cpp -o $@
 
-$(BINDIR)/server: server.cpp machine.hpp metrics.hpp $(OBJS) | $(BINDIR)
+$(BINDIR)/server: server.cpp machine.hpp protocol.hpp $(OBJS) | $(BINDIR)
 	$(CXX) $(CXXFLAGS) server.cpp $(OBJS) -o $@
 
 $(BINDIR)/client: client.cpp machine.hpp metrics.hpp $(OBJS) | $(BINDIR)
