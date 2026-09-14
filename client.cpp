@@ -116,47 +116,49 @@ int main() {
   std::string command;
   getline(std::cin, command);
 
-  std::string tag = command;
-  std::vector<std::thread> threads;
+  while(command != "end") {
+    std::string tag = command;
+    std::vector<std::thread> threads;
 
-  for (char &c : tag)
-    if (c == ',')
-      c = ';'; // for CSV decoding
+    for (char &c : tag)
+      if (c == ',')
+        c = ';'; // for CSV decoding
 
-  // parse the prefix "metrics|" string
-  Metrics::resolve_request(command, false);
+    // parse the prefix "metrics|" string
+    Metrics::resolve_request(command, false);
 
-  for (size_t i = 0; i < machine_cfgs.size(); i++) {
-    threads.emplace_back(worker_task, i, command, std::ref(machine_cfgs),
-                         std::ref(results));
-  }
-
-  {
-    // RAII timer
-    Metrics::Timer full_timer("full", "cmd=" + tag);
-    for (auto &t : threads) {
-      if (t.joinable())
-        t.join();
+    for (size_t i = 0; i < machine_cfgs.size(); i++) {
+      threads.emplace_back(worker_task, i, command, std::ref(machine_cfgs),
+                          std::ref(results));
     }
+
+    {
+      // RAII timer
+      Metrics::Timer full_timer("full", "cmd=" + tag);
+      for (auto &t : threads) {
+        if (t.joinable())
+          t.join();
+      }
+    }
+
+    std::vector<int> summary;
+
+    for (const auto &res : results) {
+      std::cout << res.content;
+      summary.push_back(res.line_num);
+    }
+
+    std::cout << "\nSummary:" << std::endl;
+    int sum = 0;
+
+    for (size_t i = 0 ; i < summary.size() ; i++) {
+      std::cout << "machine." + std::to_string(i + 1) + ".log: " + std::to_string(std::max(summary[i], 0)) << std::endl;
+      sum = sum + std::max(0, summary[i]);
+    }
+
+    std::cout << "Total: " + std::to_string(sum) << std::endl;
+    getline(std::cin, command);
   }
-
-  std::vector<int> summary;
-
-  for (const auto &res : results) {
-    std::cout << res.content;
-    summary.push_back(res.line_num);
-  }
-
-  std::cout << "\nSummary:" << std::endl;
-  int sum = 0;
-
-  for (size_t i = 0 ; i < summary.size() ; i++) {
-    std::cout << "machine." + std::to_string(i + 1) + ".log: " + std::to_string(std::max(summary[i], 0)) << std::endl;
-    sum = sum + std::max(0, summary[i]);
-  }
-
-  std::cout << "Total: " + std::to_string(sum) << std::endl;
-
 
   return 0;
 }
