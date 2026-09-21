@@ -1,0 +1,48 @@
+.PHONY: all test clean
+
+CXX      ?= g++
+CXXFLAGS = -Wall -Wextra -g -std=c++17 -pthread -Iinclude
+
+SRCDIR  = src
+INCDIR  = include
+TESTDIR = tests
+BINDIR  = bin
+LOGDIR  = logs
+
+BINS = $(BINDIR)/mp2 $(BINDIR)/test_node $(BINDIR)/test_gossip
+OBJS = $(BINDIR)/node.o $(BINDIR)/gossip.o $(BINDIR)/machine.o
+
+all: $(BINS)
+	@mkdir -p bins
+	@cp -f $(BINDIR)/mp2 bins/mp2 2>/dev/null || true
+	@cp -f $(BINDIR)/mp2 bins/main 2>/dev/null || true
+
+$(BINDIR) $(LOGDIR):
+	mkdir -p $@
+
+$(BINDIR)/machine.o: $(SRCDIR)/machine.cpp $(INCDIR)/machine.hpp | $(BINDIR)
+	$(CXX) $(CXXFLAGS) -c $(SRCDIR)/machine.cpp -o $@
+
+$(BINDIR)/node.o: $(SRCDIR)/node.cpp $(INCDIR)/node.hpp | $(BINDIR)
+	$(CXX) $(CXXFLAGS) -c $(SRCDIR)/node.cpp -o $@
+
+$(BINDIR)/gossip.o: $(SRCDIR)/gossip.cpp $(INCDIR)/gossip.hpp $(INCDIR)/node.hpp | $(BINDIR)
+	$(CXX) $(CXXFLAGS) -c $(SRCDIR)/gossip.cpp -o $@
+
+$(BINDIR)/mp2: main.cpp $(OBJS) | $(BINDIR)
+	$(CXX) $(CXXFLAGS) main.cpp $(OBJS) -o $@
+
+$(BINDIR)/test_node: $(TESTDIR)/test_node.cpp $(BINDIR)/node.o | $(BINDIR)
+	$(CXX) $(CXXFLAGS) $< $(BINDIR)/node.o -o $@
+
+$(BINDIR)/test_gossip: $(TESTDIR)/test_gossip.cpp $(OBJS) | $(BINDIR)
+	$(CXX) $(CXXFLAGS) $< $(OBJS) -o $@
+
+test: $(BINS) | $(LOGDIR)
+	@echo "================ RUNNING NODE TESTS ================"
+	./$(BINDIR)/test_node
+	@echo "=============== RUNNING GOSSIP TESTS ==============="
+	./$(BINDIR)/test_gossip
+
+clean:
+	rm -rf $(BINDIR) bins $(LOGDIR) machine.*.log
