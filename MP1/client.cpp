@@ -38,9 +38,14 @@ Log_Query receivedData(int socket_fd, int machine_id) {
   int content_size = result.content.size();
   int delimiter_size = DELIMITER.size();
 
-  if (bytes_read < 0 || (content_size >= delimiter_size &&
-      result.content.compare(content_size - delimiter_size, delimiter_size,
-                             DELIMITER) != 0)) {
+  // A complete response is a clean EOF whose tail is exactly the delimiter.
+  // Anything shorter than the delimiter (including an empty response from a
+  // server that died before writing) is a failure, not a success.
+  bool complete = bytes_read == 0 && content_size >= delimiter_size &&
+                  result.content.compare(content_size - delimiter_size,
+                                         delimiter_size, DELIMITER) == 0;
+
+  if (!complete) {
     result.line_num = -1;
   } else {
     result.line_num = result.line_num - 2;

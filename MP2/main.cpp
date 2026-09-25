@@ -1,11 +1,11 @@
-#include <node.hpp>
-#include <gossip.hpp>
-#include <machine.hpp>
-#include <string>
-#include <iostream>
-#include <sstream>
-#include <fstream>
+#include <csignal>
 #include <cstring>
+#include <fstream>
+#include <gossip.hpp>
+#include <iostream>
+#include <machine.hpp>
+#include <sstream>
+#include <string>
 
 using namespace std;
 
@@ -13,6 +13,10 @@ extern std::string INTRODUCER_IP;
 extern std::string INTRODUCER_PORT;
 
 int main(int argc, char **argv) {
+  // 對已被對端關閉的 socket 呼叫 send() 會收到 SIGPIPE，預設行為是直接殺掉 process。
+  // 在 gossip 裡 peer 隨時會消失，沒有這行 node 會「無聲無息地死掉」。
+  std::signal(SIGPIPE, SIG_IGN);
+
   int machine_id = -1;
   std::string machine_path = "";
   bool remote_flag = false;
@@ -35,13 +39,15 @@ int main(int argc, char **argv) {
       machine_path = argv[++i];
     } else {
       printf("Unknown argument: %s\n", argv[i]);
-      printf("Usage: %s -i <machine_id> [--remote] [-c <config_file>]\n", argv[0]);
+      printf("Usage: %s -i <machine_id> [--remote] [-c <config_file>]\n",
+             argv[0]);
       return 1;
     }
   }
 
   if (machine_id < 0) {
-    printf("Usage: %s -i <machine_id> [--remote] [-c <config_file>]\n", argv[0]);
+    printf("Usage: %s -i <machine_id> [--remote] [-c <config_file>]\n",
+           argv[0]);
     return 1;
   }
 
@@ -71,13 +77,18 @@ int main(int argc, char **argv) {
   // Load this machine's config
   struct machine_config cfg = read_machine_config(machine_id, machine_path);
   GossipEngine gossipengine(cfg.ip, stoi(cfg.port), cfg.id);
-  
+
   gossipengine.start();
 
   string line;
+  
+  while (remote_flag) {
+      std::this_thread::sleep_for(std::chrono::seconds(1));
+  }
   while (getline(cin, line)) {
     size_t first = line.find_first_not_of(" \t\r\n");
-    if (first == string::npos) continue;
+    if (first == string::npos)
+      continue;
     size_t last = line.find_last_not_of(" \t\r\n");
     line = line.substr(first, (last - first + 1));
 
@@ -88,15 +99,15 @@ int main(int argc, char **argv) {
     if (command == "end" || command == "exit" || command == "quit") {
       break;
     } else if (command == "list_mem") {
-      cout << gossipengine.list_mem() << endl;
+      gossipengine.list_mem();
     } else if (command == "list_self") {
-      cout << gossipengine.list_self() << endl;
+      gossipengine.list_self();
     } else if (command == "join") {
       gossipengine.join();
     } else if (command == "leave") {
       gossipengine.leave();
     } else if (command == "display_suspects") {
-      cout << gossipengine.display_suspect() << endl;
+      gossipengine.display_suspect();
     } else if (command == "switch") {
       string subcmd;
       if (ss >> subcmd) {
@@ -110,11 +121,11 @@ int main(int argc, char **argv) {
         gossipengine.switch_mode();
       }
     } else if (command == "display_protocol") {
-      cout << gossipengine.display_protocol() << endl;
+      gossipengine.display_protocol();
     } else if (command == "set_drop_rate") {
       int rate = 0;
       if (ss >> rate) {
-        gossipengine.set_drop_rate(rate);
+        gossipengine.set_drop_rate(rate / 100.0f);  // usage 是 0-100，內部比較用 [0,1)
       } else {
         cout << "Usage: set_drop_rate <0-100>" << endl;
       }

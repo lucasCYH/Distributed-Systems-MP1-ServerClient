@@ -8,7 +8,7 @@ HOSTS=($(seq 1 10))
 DOMAIN="cluster-vm"
 SSH="ssh -n -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
 SCP="scp -o BatchMode=yes -o ConnectTimeout=5"
-USER="USER"
+USER="cluster_user"
 
 
 deploy() {
@@ -28,7 +28,7 @@ deploy() {
       rsync -az --delete "${EXCLUDE_OPTS[@]}" \
         -e "$RSYNC_SSH" \
         ./ "$target:~/$DIR/" && \
-      $SSH "$target" "cd ~/$DIR && make clean && make" \
+      $SSH "$target" "cd ~/$DIR && make -C MP2 clean && make -C MP2" \
       && echo "[ok]   $h" || echo "[FAIL] $h"
     ) &
   done
@@ -42,7 +42,7 @@ start() {
   id=1
   for h in "${HOSTS[@]}"; do
     (
-      $SSH cluster-vm-${h}.example.internal "{ cd ~/$DIR && nohup ./bins/main -i $id; } >/dev/null 2>&1 </dev/null &" \
+      $SSH cluster-vm-${h}.example.internal "{ cd ~/$DIR && nohup ./MP2/bins/mp2 -i $id --remote; } >/dev/null 2>&1 </dev/null &" \
         && echo "[start] $h id=$id" || echo "[FAIL] $h"
     ) &
     id=$((id+1))

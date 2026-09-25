@@ -26,6 +26,7 @@ vector<machine_config> read_all_machine_config(const string &path) {
     cfg.id = id;
     cfg.ip = ip;
     cfg.port = port;
+    cfg.port = "9081";
     machine_list.emplace_back(cfg);
   }
   return machine_list;

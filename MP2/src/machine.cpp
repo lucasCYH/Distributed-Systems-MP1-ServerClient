@@ -11,24 +11,29 @@ using namespace std;
 
 static ifstream open_config_file(const string &path) {
   ifstream file(path);
-  if (file.is_open()) return file;
+  if (file.is_open())
+    return file;
 
   // Fallback checks
   if (path != "machines-remote.txt") {
     file.open("machines-remote.txt");
-    if (file.is_open()) return file;
+    if (file.is_open())
+      return file;
   }
   if (path != "config/machines-remote.txt") {
     file.open("config/machines-remote.txt");
-    if (file.is_open()) return file;
+    if (file.is_open())
+      return file;
   }
   if (path != "../config/machines-remote.txt") {
     file.open("../config/machines-remote.txt");
-    if (file.is_open()) return file;
+    if (file.is_open())
+      return file;
   }
   if (path != "../machines-remote.txt") {
     file.open("../machines-remote.txt");
-    if (file.is_open()) return file;
+    if (file.is_open())
+      return file;
   }
   return file;
 }
