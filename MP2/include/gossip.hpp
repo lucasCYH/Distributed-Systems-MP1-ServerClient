@@ -6,13 +6,6 @@
 #include <string>
 #include <thread>
 
-enum PROTOCOL_MODE
-{
-  GOSSIP,
-  GOSSIP_S
-};
-
-constexpr std::chrono::milliseconds TIMEOUT_INTERVAL{10000};
 class GossipProtocol
 {
 
@@ -23,14 +16,6 @@ public:
     {
       this->mode = mode;
       ++version;
-    }
-  }
-  void update(int version, PROTOCOL_MODE mode)
-  {
-    if (version > this->version.load())
-    {
-      this->version = version;
-      this->mode = mode;
     }
   }
   void check_and_update_mode(std::string &message)
@@ -71,6 +56,11 @@ public:
 
 class GossipEngine
 {
+private:
+  // Declared before member_list: members are constructed in declaration
+  // order, and member_list holds a reference to this logger.
+  Logger logger;
+
 public:
   MembershipList member_list;
   std::atomic<bool> is_running{false};
@@ -78,10 +68,10 @@ public:
   std::thread heartbeat_thread;
 
   GossipEngine(std::string ip, int port, int machine_id = 1)
-      : member_list(ip, std::to_string(port)),
-        logger("logs/machine." + std::to_string(machine_id) + ".log")
+      : logger("logs/machine." + std::to_string(machine_id) + ".log"),
+        member_list(ip, std::to_string(port), logger)
   {
-    gossip_proto.set_to(GOSSIP);
+    gossip_proto.set_to(GOSSIP_S);
     gossip_proto.version = 0;
     logger.info("Initiate logger.");
   }
@@ -95,23 +85,16 @@ public:
   void display_suspect();
   void display_protocol();
   void set_drop_rate(float);
-  void switch_mode();
   void switch_mode(const std::string &mode_str);
-  void switch_mode(PROTOCOL_MODE mode);
   bool should_drop_incoming_message(std::string, float drop_rate);
 
 private:
   // 建構子：初始化本機 IP、Port、機器 ID（用於 machine.i.log）
   int listen_fd{-1};
   void heartbeat();
-  // 向 introducer 報到。single 是單次嘗試，with_retry 會退避重試。
-  bool try_join_introducer();
-  bool join_introducer_with_retry();
   void sendMessage(std::string message);
   void recvMessage();
-  std::atomic<float> drop_rate{0.0f};
-  std::chrono::milliseconds live_timeout{TIMEOUT_INTERVAL};
-  std::chrono::milliseconds sus_timeout{TIMEOUT_INTERVAL};
+  float drop_rate{0.0f};
   GossipProtocol gossip_proto;
-  Logger logger;
+  FailureTimeouts timeouts;
 };

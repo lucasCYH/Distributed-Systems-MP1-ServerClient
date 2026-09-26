@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <sys/stat.h>
 
-enum class Level { DEBUG, INFO, WARN, ERROR };
+enum class Level { INFO, WARN, ERROR };
 
 class Logger {
 public:
@@ -35,13 +35,13 @@ private:
 
     static void make_parent_dirs(const std::string& path) {
         for (std::size_t i = path.find('/'); i != std::string::npos; i = path.find('/', i + 1)) {
-            if (i == 0) continue;  // leading '/' of an absolute path
-            ::mkdir(path.substr(0, i).c_str(), 0755);  // EEXIST is fine; open() reports real failures
+            if (i == 0) continue;
+            ::mkdir(path.substr(0, i).c_str(), 0755);
         }
     }
 
     static const char* name(Level l) {
-        static const char* n[] = {"DEBUG","INFO","WARN","ERROR"};
+        static const char* n[] = {"INFO","WARN","ERROR"};
         return n[static_cast<int>(l)];
     }
     static std::string now() {

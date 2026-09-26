@@ -1,5 +1,4 @@
 #include <arpa/inet.h>
-#include <cerrno>
 #include <chrono>
 #include <cstring>
 #include <fcntl.h>
@@ -44,17 +43,12 @@ void GossipEngine::display_protocol() {
 
 void GossipEngine::set_drop_rate(float r) { drop_rate = r; }
 
-void GossipEngine::switch_mode() {
-  if (is_running) {
-    sendMessage(gossip_proto.encode() + member_list.encode());
-  }
-}
-
 void GossipEngine::switch_mode(const std::string &mode_str) {
-  if (mode_str == "suspect" || mode_str == "GOSSIP_S") {
-    this->gossip_proto.set_to(PROTOCOL_MODE::GOSSIP_S);
-  } else if (mode_str == "nosuspect" || mode_str == "GOSSIP") {
-    this->gossip_proto.set_to(PROTOCOL_MODE::GOSSIP);
+  if (mode_str == "suspect") {
+    gossip_proto.set_to(PROTOCOL_MODE::GOSSIP_S);
+    member_list.close_suspicious();
+  } else if (mode_str == "nosuspect") {
+    gossip_proto.set_to(PROTOCOL_MODE::GOSSIP);
   } else {
     throw std::invalid_argument(
         "Variable mode_str invalid for GossipEngine::switch_mode.");
@@ -74,20 +68,11 @@ bool GossipEngine::should_drop_incoming_message(std::string _,
   return dist(gen) < drop_rate;
 }
 
-void GossipEngine::switch_mode(PROTOCOL_MODE mode) {
-  gossip_proto.set_to(mode);
-  if (is_running) {
-    sendMessage(gossip_proto.encode() + member_list.encode());
-  }
-}
-
 void GossipEngine::heartbeat() {
   while (is_running) {
-    // 最後一道防線：從這裡逃出去的例外沒人接，等於 std::terminate。
-    // 寧可掉一輪 heartbeat，也不要整個 node 死掉。
     try {
       member_list.increment_self_heartbeat();
-      member_list.check_timeouts(live_timeout, sus_timeout);
+      member_list.check_timeouts(timeouts, gossip_proto.mode);
 
       std::string message = gossip_proto.encode() + member_list.encode();
       sendMessage(message);
@@ -106,88 +91,8 @@ void GossipEngine::start() {
   recv_thread = std::thread(&GossipEngine::recvMessage, this);
   heartbeat_thread = std::thread(&GossipEngine::heartbeat, this);
 
-  // If this node is not the introducer, notify introducer of join
-  Node node = member_list.get_self();
-  if (node.ip != INTRODUCER_IP || node.port != INTRODUCER_PORT)
-    join_introducer_with_retry();
-}
-
-// 單次向 introducer 報到。true = JOIN 已送出且拿回名冊。
-// connect 失敗最常見的兩個原因都是暫時性的：整批節點同時啟動時 introducer 的
-// listen() 還沒起來（ECONNREFUSED），以及第一個 SYN 被丟掉（Linux 要等 ~1s 才
-// 重傳）。所以這裡只回報成敗，重試交給呼叫端。
-bool GossipEngine::try_join_introducer() {
-  int intro_port = 0;
-  if (!wire::parse_port(INTRODUCER_PORT, intro_port)) {
-    logger.error("bad introducer port: " + INTRODUCER_PORT);
-    return false;
-  }
-
-  int sock = socket(AF_INET, SOCK_STREAM, 0);
-  if (sock < 0) {
-    logger.error(std::string("join: socket() failed: ") + std::strerror(errno));
-    return false;
-  }
-
-  // 1s 而不是原本的 200ms：要蓋得住一次 SYN 重傳，不然單一丟包就直接判死。
-  timeval timeout = timeval{1, 0};
-  setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-  setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
-
-  sockaddr_in server_addr{};
-  server_addr.sin_family = AF_INET;
-  server_addr.sin_port = htons(static_cast<uint16_t>(intro_port));
-  inet_pton(AF_INET, INTRODUCER_IP.c_str(), &server_addr.sin_addr);
-
-  const std::string target = INTRODUCER_IP + ":" + INTRODUCER_PORT;
-  logger.info("try to connect: " + target);
-  if (connect(sock, (struct sockaddr *)&server_addr, sizeof(server_addr)) != 0) {
-    // 原本這裡沒有 else 分支，失敗是完全靜默的，log 只停在 "try to connect:"。
-    logger.error("connect " + target + " failed: " + std::strerror(errno));
-    close(sock);
-    return false;
-  }
-
-  std::string message = "TYPE:JOIN\n" + member_list.get_self().encode();
-  logger.info("Send message: " + message);
-  send(sock, message.c_str(), message.size(), 0);
-  shutdown(sock, SHUT_WR);
-
-  char reply_buf[65536];
-  std::string reply_data;
-  ssize_t n_read;
-  while ((n_read = recv(sock, reply_buf, sizeof(reply_buf), 0)) > 0)
-    reply_data.append(reply_buf, n_read);
-  close(sock);
-
-  if (reply_data.empty()) {
-    // 連上了卻沒拿到名冊，等於沒加入叢集，照樣要重試。
-    logger.error("no membership reply from " + target);
-    return false;
-  }
-
-  gossip_proto.check_and_update_mode(reply_data);
-  member_list.update(MembershipList::decode(reply_data));
-  return true;
-}
-
-// 退避重試：200ms 起跳每次加倍，6 次共約 6.2s，足夠蓋過整批節點同時啟動的時間差。
-bool GossipEngine::join_introducer_with_retry() {
-  constexpr int kAttempts = 6;
-  auto backoff = std::chrono::milliseconds(200);
-  for (int attempt = 1; attempt <= kAttempts; ++attempt) {
-    if (try_join_introducer()) {
-      logger.info("joined introducer on attempt " + std::to_string(attempt));
-      return true;
-    }
-    if (attempt < kAttempts) {
-      std::this_thread::sleep_for(backoff);
-      backoff *= 2;
-    }
-  }
-  logger.error("giving up joining introducer after " +
-               std::to_string(kAttempts) + " attempts");
-  return false;
+  std::this_thread::sleep_for(std::chrono::seconds(1));
+  join();
 }
 
 void GossipEngine::leave() {
@@ -204,8 +109,50 @@ void GossipEngine::join() {
     return;
   }
   Node node = member_list.get_self();
-  if (node.ip != INTRODUCER_IP || node.port != INTRODUCER_PORT)
-    join_introducer_with_retry();
+  if (node.ip != INTRODUCER_IP || node.port != INTRODUCER_PORT) {
+    // 透過 TCP 送給 Introducer
+    int sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock < 0)
+      return;
+
+    timeval timeout = timeval{0, 200000};
+
+    // recv timeout: returns error if not receiving data
+    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    // send timeout: returns error if cant send the data. ex. Buffer is full.
+    setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+
+    int intro_port = stoi(INTRODUCER_PORT);
+
+    sockaddr_in server_addr{};
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_port = htons(static_cast<uint16_t>(intro_port));
+    inet_pton(AF_INET, INTRODUCER_IP.c_str(), &server_addr.sin_addr);
+
+    if (connect(sock, (struct sockaddr *)&server_addr, sizeof(server_addr)) ==
+        0) {
+      std::string message = "TYPE:JOIN\n" + member_list.get_self().encode();
+      logger.info("send join");
+      send(sock, message.c_str(), message.size(), 0);
+      shutdown(sock, SHUT_WR);
+
+      char reply_buf[65536];
+      std::string reply_data;
+      ssize_t n_read;
+      while ((n_read = recv(sock, reply_buf, sizeof(reply_buf), 0)) > 0) {
+        reply_data.append(reply_buf, n_read);
+      }
+      if (!reply_data.empty()) {
+        gossip_proto.check_and_update_mode(reply_data);
+        member_list.update(member_list.decode(reply_data), INTRODUCER_IP + ":" + INTRODUCER_PORT);
+      }
+    } else {
+      logger.error(INTRODUCER_PORT + " failed" + strerror(errno));
+      perror((INTRODUCER_PORT + " failed\n").c_str());
+    }
+
+    close(sock);
+  }
 }
 
 void GossipEngine::stop() {
@@ -228,23 +175,14 @@ void GossipEngine::sendMessage(std::string message) {
   // this is for testing
 
   std::vector<Node> member = member_list.get_random_k_members(K);
-  // logger.info("Ready to send: " + to_string(member.size()));
 
   for (size_t i = 0; i < member.size(); i++) {
-    int peer_port = 0;
-    if (!wire::parse_port(member[i].port, peer_port)) {
-      // 名冊裡不該有這種 entry，但真的出現時要丟掉，不是讓 stoi 丟例外把
-      // heartbeat thread 炸掉（未捕捉的例外 = std::terminate = 整個 node 死）
-      logger.warn("skip peer with bad port: " + member[i].ip + ":" +
-                  member[i].port);
-      continue;
-    }
-
+    int peer_port = stoi(member[i].port);
     int sock = socket(AF_INET, SOCK_STREAM, 0);
     if (sock < 0)
       continue;
 
-    timeval timeout = timeval{0, 200000};
+    timeval timeout = timeval{0, 20000};
 
     // recv timeout: returns error if not receiving data
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
@@ -268,13 +206,12 @@ void GossipEngine::sendMessage(std::string message) {
     // success -> open to send/recv, fail -> return -1, errno
     if (connect(sock, (struct sockaddr *)&server_addr, sizeof(server_addr)) ==
         0) {
-      // logger.info("sendMessage: " + message);
       send(sock, message.c_str(), message.size(), 0);
       // For now, the socket can only read data from the remote server
       shutdown(sock, SHUT_WR);
 
     } else {
-      perror((member[i].port + " failed\n").c_str());
+      logger.error("SendMessage " + member[i].port + " failed\n" + strerror(errno));
     }
 
     close(sock);
@@ -338,34 +275,23 @@ void GossipEngine::recvMessage() {
     }
 
     if (should_drop_incoming_message(sender_info, drop_rate)) {
+      logger.info("DROP from=" + sender_info);
       close(target_fd);
       continue;
     }
 
     try {
       if (result.rfind("TYPE:JOIN", 0) == 0) {
-        std::vector<Node> new_nodes= MembershipList::decode(result);
-        // member_list.update(MembershipList::decode(result));
-        
-        logger.info("Member List size: " + std::to_string(member_list.get_nodes().size()));
-        logger.info("MemberList update:" + std::to_string(new_nodes.size())); 
-        for (Node& node: new_nodes) {
-          logger.info("MemberList add:" + node.encode());
-        }
-        member_list.update(new_nodes);
-
-        // 回覆當前完整成員名冊給加入的新節點（附帶當前叢集模式）
+        member_list.update(member_list.decode(result), sender_info);
         std::string reply = gossip_proto.encode() + member_list.encode();
-        logger.info("Ready to send" + reply + " INFO");
         send(target_fd, reply.c_str(), reply.size(), 0);
         close(target_fd);
       } else {
         close(target_fd);
         gossip_proto.check_and_update_mode(result);
-        member_list.update(MembershipList::decode(result));
+        member_list.update(member_list.decode(result), sender_info);
       }
     } catch (const std::exception &e) {
-      // 同上：壞掉的封包只該丟掉這一個封包，不該讓 recv thread terminate
       logger.error(std::string("dropping bad packet from ") + sender_info +
                    ": " + e.what());
     }
