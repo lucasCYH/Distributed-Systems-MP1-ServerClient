@@ -15,6 +15,7 @@ OBJS = $(BINDIR)/node.o $(BINDIR)/gossip.o $(BINDIR)/machine.o
 
 all: $(BINS)
 	@mkdir -p bins
+	@rm -f bins/mp2 bins/main
 	@cp -f $(BINDIR)/mp2 bins/mp2 2>/dev/null || true
 	@cp -f $(BINDIR)/mp2 bins/main 2>/dev/null || true
 

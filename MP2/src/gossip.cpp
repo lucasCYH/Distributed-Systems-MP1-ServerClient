@@ -62,7 +62,6 @@ bool GossipEngine::should_drop_incoming_message(std::string _,
                                                 float drop_rate) {
   if (drop_rate <= 0.0)
     return false;
-  return false;
   static thread_local std::mt19937 gen{std::random_device{}()};
   std::uniform_real_distribution<double> dist(0.0, 1.0);
   return dist(gen) < drop_rate;

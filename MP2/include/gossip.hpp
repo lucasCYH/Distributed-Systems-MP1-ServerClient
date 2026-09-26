@@ -71,7 +71,7 @@ public:
       : logger("logs/machine." + std::to_string(machine_id) + ".log"),
         member_list(ip, std::to_string(port), logger)
   {
-    gossip_proto.set_to(GOSSIP_S);
+    gossip_proto.set_to(GOSSIP);
     gossip_proto.version = 0;
     logger.info("Initiate logger.");
   }
@@ -89,7 +89,6 @@ public:
   bool should_drop_incoming_message(std::string, float drop_rate);
 
 private:
-  // 建構子：初始化本機 IP、Port、機器 ID（用於 machine.i.log）
   int listen_fd{-1};
   void heartbeat();
   void sendMessage(std::string message);
