@@ -20,24 +20,21 @@ enum MachineState : uint8_t {
   Alive = 1,
   Suspicious = 2,
   Unknown = 3,
+  Left = 4,
 };
 
 enum PROTOCOL_MODE { GOSSIP, GOSSIP_S };
 
-// How long a member may go without a heartbeat bump before we act on it.
 struct FailureTimeouts {
-  std::chrono::milliseconds live{2000};       // Alive -> Suspicious (GOSSIP_S) or Dead (GOSSIP)
-  std::chrono::milliseconds Suspicious{2000}; // Suspicious -> Dead
-  std::chrono::milliseconds dead{4000};       // Dead -> removed from the list
+  std::chrono::milliseconds live{500};
+  std::chrono::milliseconds Suspicious{500};
+  std::chrono::milliseconds dead{500};
 };
 
 class Node {
 public:
   std::string ip;
   std::string port;
-  // Heartbeat counter, bumped only by the node itself (once per heartbeat
-  // round). Starts at the join time in epoch ms, so a restarted node's counter
-  // is always ahead of anything its previous incarnation ever gossiped.
   long heartbeat{0};
   MachineState state{MachineState::Unknown};
   TimePoint last_update{};
@@ -59,7 +56,7 @@ public:
   Node get_self();
   void join();
   void leave();
-  void update(const std::vector<Node> &arrive, const std::string &sender);
+  bool update(const std::vector<Node> &arrive, const std::string &sender); // true: suspected, false: normal
   void close_suspicious();
   std::vector<Node> get_random_k_members(int k);
   std::string encode();

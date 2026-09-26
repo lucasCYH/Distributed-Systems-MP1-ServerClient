@@ -10,45 +10,9 @@ class GossipProtocol
 {
 
 public:
-  void set_to(PROTOCOL_MODE mode)
-  {
-    if (mode != this->mode.load())
-    {
-      this->mode = mode;
-      ++version;
-    }
-  }
-  void check_and_update_mode(std::string &message)
-  {
-    if (message.rfind("MODE:", 0) == 0)
-    {
-      std::istringstream iss(message);
-      std::string first_line;
-      if (std::getline(iss, first_line))
-      {
-        std::stringstream mss(first_line);
-        std::string tag, mode_str, ver_str;
-        if (std::getline(mss, tag, ':') && std::getline(mss, mode_str, ':') &&
-            std::getline(mss, ver_str, ':'))
-        {
-          try
-          {
-            mode = static_cast<PROTOCOL_MODE>(std::stoi(mode_str));
-            version = std::stoi(ver_str);
-          }
-          catch (...)
-          {
-          }
-        }
-      }
-    }
-  }
-
-  std::string encode()
-  {
-    return "MODE:" + std::to_string(static_cast<int>(mode.load())) + ":" +
-           std::to_string(version.load()) + "\n";
-  }
+  void set_to(PROTOCOL_MODE mode);
+  void check_and_update_mode(std::string &message);
+  std::string encode();
 
   std::atomic<int> version{0};
   std::atomic<PROTOCOL_MODE> mode{PROTOCOL_MODE::GOSSIP};

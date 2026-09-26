@@ -1,4 +1,5 @@
 #!/bin/bash
+make -C MP2
 BIN=$(pwd)/MP2/bins/mp2
 WORK=$(mktemp -d)
 cd $WORK
@@ -45,7 +46,7 @@ join() {
 
 leave() {
   > out$1.txt
-  send $1 join
+  send $1 leave
   echo $(grep "^127.0.0.1" out$1.txt | cut -d' ' -f2 | sort)
 }
 
@@ -78,25 +79,20 @@ echo "== 啟動 1 2 3"
 
 start_node 1
 start_node 2
-
-sleep 2
 check 1 "9081 9082"
-
 start_node 5
-sleep 2
-
 check 2 "9081 9082 9085"
-
 check 5 "9081 9082 9085"
-
 leave 2
-sleep 5
-
 check 5 "9081 9085"
-
 join 2
-
 check 1 "9081 9082 9085"
+
+
+
+
+stop_all
+
 
 # sleep 3
 # check 1 "9081 9082"
@@ -127,4 +123,4 @@ check 1 "9081 9082 9085"
 # sleep 1
 # grep "^127.0.0.1" out1.txt
 
-stop_all
+

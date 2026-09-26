@@ -44,7 +44,7 @@ start() {
     for id in $(ids "${1:-}"); do
         (
             target=$(host_of "$id")
-            $SSH -f "$target" "cd ~/$DIR && nohup ./MP2/bins/$BIN -i $id --remote >/dev/null 2>&1 </dev/null &" \
+            $SSH "$target" "cd ~/$DIR && mkdir -p MP2/logs && : > cmd$id.txt && { nohup sh -c 'tail -f cmd$id.txt | ./MP2/bins/$BIN -i $id' > MP2/logs/stdout$id.log 2>&1 < /dev/null & }" \
             && $SSH "$target" "{ cd ~/$DIR && nohup ./MP1/bins/server -i $id; } >/dev/null 2>&1 </dev/null &" \
             && echo "[ok]   start id=$id" || echo "[FAIL] start id=$id"
         ) &
@@ -56,7 +56,7 @@ stop() {
     for id in $(ids "${1:-}"); do
         (
             target=$(host_of "$id")
-            $SSH "$target" "pkill -9 -u \$(id -un) -x $BIN; pkill -9 -u \$(id -un) -f 'MP1/bins/server'; true" \
+            $SSH "$target" "pkill -9 -u \$(id -un) -x $BIN; pkill -9 -u \$(id -un) -x server; true" \
             && echo "[ok]   stop id=$id" || echo "[FAIL] stop id=$id"
         ) &
     done

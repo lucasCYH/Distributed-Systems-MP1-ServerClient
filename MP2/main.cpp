@@ -39,18 +39,16 @@ static string parse_args(int argc, char **argv, Options &opt) {
 }
 
 int main(int argc, char **argv) {
-  // 對已被對端關閉的 socket 呼叫 send() 會收到 SIGPIPE，預設行為是直接殺掉 process。
-  // 在 gossip 裡 peer 隨時會消失，沒有這行 node 會「無聲無息地死掉」。
   std::signal(SIGPIPE, SIG_IGN);
 
   Logger logger("logs/main.log");
 
   Options opt;
   string err = parse_args(argc, argv, opt);
-  if (!err.empty()) {
-    logger.error("parse_args " + err);
-    return 1;
-  }
+  // if (!err.empty()) {
+  //   logger.error("parse_args " + err);
+  //   return 1;
+  // }
 
   // Machine 1 is the introducer.
   machine_config cfg;

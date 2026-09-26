@@ -71,6 +71,7 @@ vector<Node> MembershipList::get_random_k_members(int k) {
 // Higher rank -> update
 static int state_rank(MachineState s) {
     switch (s) {
+    case MachineState::Left:       return 3;
     case MachineState::Dead:       return 2;
     case MachineState::Suspicious: return 1;
     default:                       return 0;
@@ -83,13 +84,17 @@ static int state_rank(MachineState s) {
 // Suspicious, timestamp
 // Alive, timestamp
 // Mode: GOSSIP, GOSSIP_S
-void MembershipList::update(const vector<Node> &arrive, const string &sender) {
+bool MembershipList::update(const vector<Node> &arrive, const string &sender) {
+    int suspected = false;
     std::lock_guard<std::mutex> lk(mu_);
     auto now = chrono::steady_clock::now();
 
     for (const Node& in: arrive) {
-        if (in.ip == this_node.ip && in.port == this_node.port)
+        if (in.ip == this_node.ip && in.port == this_node.port) {
+            if (in.state == MachineState::Suspicious)
+                suspected = true;
             continue;
+        }
 
         auto it = std::find_if(nodes.begin(), nodes.end(), [&](const Node& n) {
             return n.ip == in.ip && n.port == in.port;
@@ -107,24 +112,29 @@ void MembershipList::update(const vector<Node> &arrive, const string &sender) {
 
         bool newer = in.heartbeat > it->heartbeat;
         bool worse = in.heartbeat == it->heartbeat && state_rank(in.state) > state_rank(it->state);
-        if (it->state == MachineState::Dead) continue;
+        if (it->state == MachineState::Dead || it->state == MachineState::Left) continue;
         if (newer || worse) {
-            if (in.state == MachineState::Dead && it->state != MachineState::Dead)
+            if (in.state == MachineState::Left)
+                logger.info("LEAVE " + id(in) + " src=" + sender);
+            else if (in.state == MachineState::Dead)
                 logger.warn("FAIL " + id(in) + " src=" + sender);
             it->heartbeat = in.heartbeat;
             it->state = in.state;
             it->last_update = now;
         }
     }
+    return suspected;
 }
 
 void MembershipList::increment_self_heartbeat() {
     std::lock_guard<std::mutex> lk(mu_);
     ++this_node.heartbeat;
+    this_node.state = MachineState::Alive;
     for (Node& node: nodes) {
         if (node.ip == this_node.ip && node.port == this_node.port) {
             node.heartbeat = this_node.heartbeat;
             node.last_update = chrono::steady_clock::now();
+            node.state = MachineState::Alive;
             break;
         }
     }
@@ -157,7 +167,8 @@ void MembershipList::check_timeouts(const FailureTimeouts &timeout, PROTOCOL_MOD
     }
 
     nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [&](const Node& node) {
-        bool expired = node.state == MachineState::Dead && now - node.last_update > timeout.dead;
+        bool expired = (node.state == MachineState::Dead || node.state == MachineState::Left) &&
+                       now - node.last_update > timeout.dead;
         if (expired)
             logger.info("REMOVE " + id(node));
         return expired;
@@ -183,9 +194,12 @@ void MembershipList::close_suspicious() {
 
 void MembershipList::join() {
     std::lock_guard<std::mutex> lk(mu_);
+    this_node.state = MachineState::Alive;
     for (Node& node: nodes) {
-        if (node.ip == this_node.ip && node.port == this_node.port)
+        if (node.ip == this_node.ip && node.port == this_node.port) {
+            node.state = MachineState::Alive;
             return;
+        }
     }
     nodes.push_back(this_node);
     logger.info("JOIN self " + id(this_node));
@@ -193,9 +207,15 @@ void MembershipList::join() {
 
 void MembershipList::leave() {
     std::lock_guard<std::mutex> lk(mu_);
-    nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [&](const Node& node) {
-        return node.port == this_node.port && node.ip == this_node.ip;
-    }), nodes.end());
+    ++this_node.heartbeat;
+    this_node.state = MachineState::Left;
+    for (Node& node: nodes) {
+        if (node.ip == this_node.ip && node.port == this_node.port) {
+            node.heartbeat = this_node.heartbeat;
+            node.state = MachineState::Left;
+            break;
+        }
+    }
     logger.info("LEAVE self " + id(this_node));
 }
 

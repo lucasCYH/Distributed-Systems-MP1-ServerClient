@@ -14,13 +14,16 @@ static ifstream open_config_file(const string &path) {
   if (file.is_open())
     return file;
 
-  throw "File not found: " + path;
+  throw runtime_error("cannot open machine config: " + path);
 }
 
 vector<machine_config> read_all_machine_config(const string &path) {
   ifstream file = open_config_file(path);
-  if (!file.is_open())
+  
+  if (!file.is_open()) {
+    std::cout << "????" << std::endl;
     throw runtime_error("cannot open machine config: " + path);
+  }
 
   string line, ip, port;
   vector<machine_config> machine_list;

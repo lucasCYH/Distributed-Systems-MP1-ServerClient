@@ -4,9 +4,11 @@
 #include <fcntl.h>
 #include <gossip.hpp>
 #include <logger.hpp>
+#include <cstdlib>
 #include <mutex>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <sstream>
 #include <string>
 #include <sys/socket.h>
 #include <thread>
@@ -18,6 +20,37 @@
 
 std::string INTRODUCER_IP = "10.0.0.1";
 std::string INTRODUCER_PORT = "9080";
+
+void GossipProtocol::set_to(PROTOCOL_MODE mode) {
+  if (mode != this->mode.load()) {
+    this->mode = mode;
+    ++version;
+  }
+}
+
+void GossipProtocol::check_and_update_mode(std::string &message) {
+  if (message.rfind("MODE:", 0) == 0) {
+    std::istringstream iss(message);
+    std::string first_line;
+    if (std::getline(iss, first_line)) {
+      std::stringstream mss(first_line);
+      std::string tag, mode_str, ver_str;
+      if (std::getline(mss, tag, ':') && std::getline(mss, mode_str, ':') &&
+          std::getline(mss, ver_str, ':')) {
+        try {
+          mode = static_cast<PROTOCOL_MODE>(std::stoi(mode_str));
+          version = std::stoi(ver_str);
+        } catch (...) {
+        }
+      }
+    }
+  }
+}
+
+std::string GossipProtocol::encode() {
+  return "MODE:" + std::to_string(static_cast<int>(mode.load())) + ":" +
+         std::to_string(version.load()) + "\n";
+}
 
 void GossipEngine::list_mem() { member_list.list_mem(); }
 
@@ -147,7 +180,6 @@ void GossipEngine::join() {
       }
     } else {
       logger.error(INTRODUCER_PORT + " failed" + strerror(errno));
-      perror((INTRODUCER_PORT + " failed\n").c_str());
     }
 
     close(sock);
@@ -181,7 +213,7 @@ void GossipEngine::sendMessage(std::string message) {
     if (sock < 0)
       continue;
 
-    timeval timeout = timeval{0, 20000};
+    timeval timeout = timeval{0, 200000};
 
     // recv timeout: returns error if not receiving data
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
@@ -210,7 +242,7 @@ void GossipEngine::sendMessage(std::string message) {
       shutdown(sock, SHUT_WR);
 
     } else {
-      logger.error("SendMessage " + member[i].port + " failed\n" + strerror(errno));
+      logger.error("SendMessage " + member[i].ip + ":" + member[i].port + " failed: " + strerror(errno));
     }
 
     close(sock);
@@ -242,11 +274,12 @@ void GossipEngine::recvMessage() {
 
   int opt = 1;
   setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-#ifdef SO_REUSEPORT
-  setsockopt(listen_fd, SOL_SOCKET, SO_REUSEPORT, &opt, sizeof(opt));
-#endif
 
-  bind(listen_fd, res->ai_addr, res->ai_addrlen);
+  // No SO_REUSEPORT: a second instance on the same port must fail here instead
+  // of silently splitting incoming gossip with the first one.
+  if (bind(listen_fd, res->ai_addr, res->ai_addrlen) == -1) {
+    logger.error("bind port " + member_list.get_self().port + " failed: " + strerror(errno));
+  }
 
   freeaddrinfo(res);
 
@@ -288,7 +321,10 @@ void GossipEngine::recvMessage() {
       } else {
         close(target_fd);
         gossip_proto.check_and_update_mode(result);
-        member_list.update(member_list.decode(result), sender_info);
+        if (member_list.update(member_list.decode(result), sender_info)) {
+          member_list.increment_self_heartbeat();
+          sendMessage(gossip_proto.encode() + member_list.encode());
+        }
       }
     } catch (const std::exception &e) {
       logger.error(std::string("dropping bad packet from ") + sender_info +
