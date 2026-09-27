@@ -26,9 +26,9 @@ enum MachineState : uint8_t {
 enum PROTOCOL_MODE { GOSSIP, GOSSIP_S };
 
 struct FailureTimeouts {
-  std::chrono::milliseconds live{500};
-  std::chrono::milliseconds Suspicious{500};
-  std::chrono::milliseconds dead{500};
+  std::chrono::milliseconds live{1800};
+  std::chrono::milliseconds Suspicious{1000};
+  std::chrono::milliseconds dead{4000};
 };
 
 class Node {
