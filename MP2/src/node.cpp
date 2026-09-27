@@ -213,7 +213,7 @@ void MembershipList::close_suspicious() {
   for (Node &node : nodes) {
     if (node.state == MachineState::Suspicious) {
       // Fresh timeout window, otherwise it is marked Dead on the next round.
-      node.state = MachineState::Alive;
+      node.state = MachineState::Dead;
       node.last_update = now;
       logger.info("UNSUSPECT " + id(node) + " reason=nosuspect");
     }

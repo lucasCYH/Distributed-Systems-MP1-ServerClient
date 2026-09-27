@@ -334,7 +334,10 @@ void GossipEngine::recvMessage() {
       result.append(buffer, bytes_read);
     }
 
-    if (should_drop_incoming_message(sender_info, drop_rate)) {
+    if (should_drop_incoming_message(sender_info, drop_rate) && 
+        result.rfind("TYPE:JOIN", 0) != 0 && 
+        result.rfind("TYPE:LEAVE", 0) != 0 && 
+        result.rfind("TYPE:SWITCH", 0) != 0) {
       logger.info("DROP from=" + sender_info);
       close(target_fd);
       continue;
