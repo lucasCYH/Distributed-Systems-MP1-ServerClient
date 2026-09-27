@@ -33,7 +33,6 @@ deploy() {
             $SSH "$target" "mkdir -p ~/$DIR" \
             && rsync -az --delete "${EXCLUDE_OPTS[@]}" -e "$RSYNC_SSH" ./ "$target:~/$DIR/" \
             && $SSH "$target" "make -C ~/$DIR/MP2 clean && make -C ~/$DIR/MP2" >/dev/null \
-            # && $SSH "$target" "make -C ~/$DIR/MP1" >/dev/null \
             && echo "[ok]   deploy id=$id" || echo "[FAIL] deploy id=$id" \
         ) &
     done
@@ -45,7 +44,6 @@ start() {
         (
             target=$(host_of "$id")
             $SSH "$target" "cd ~/$DIR && mkdir -p MP2/logs && : > cmd$id.txt && { nohup sh -c 'tail -f cmd$id.txt | ./MP2/bins/$BIN -i $id' > MP2/logs/stdout$id.log 2>&1 < /dev/null & }" \
-            # $SSH "$target" "{ cd ~/$DIR && nohup ./MP1/bins/server -i $id; } >/dev/null 2>&1 </dev/null &" \
             && echo "[ok]   start id=$id" || echo "[FAIL] start id=$id"
         ) &
     done
