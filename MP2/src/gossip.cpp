@@ -86,7 +86,10 @@ void GossipEngine::display_protocol() {
   std::cout << out << std::endl;
 }
 
-void GossipEngine::set_drop_rate(float r) { drop_rate = r; }
+void GossipEngine::set_drop_rate(float r) {
+  drop_rate = r;
+  
+}
 
 void GossipEngine::switch_mode(const std::string &mode_str) {
   if (mode_str == "suspect") {
@@ -138,7 +141,7 @@ void GossipEngine::heartbeat() {
     } catch (const std::exception &e) {
       logger.error(std::string("heartbeat round failed: ") + e.what());
     }
-    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
 }
 
