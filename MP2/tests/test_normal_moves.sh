@@ -50,21 +50,28 @@ leave() {
   echo $(grep "^127.0.0.1" out$1.txt | cut -d' ' -f2 | sort)
 }
 
-# list_self()
+list_self() {
+  > out$1.txt
+  send $1 list_self
+  grep "^127.0.0.1" out$1.txt | tail -n 1
+}
 
-# display_suspects()
-
-# switch ({suspect, nosuspect})
-
-# display
-
-# protocol
-
-# () {
-#   > out$1.txt
-#   send $1 join
-#   echo $(grep "^127.0.0.1" out$1.txt | cut -d' ' -f2 | sort)
-# }
+# list_self 應回傳自己的 port，且 heartbeat 會持續遞增
+check_list_self() {
+  want=$((9080 + $1))
+  first=$(list_self $1)
+  second=$(list_self $1)
+  port=$(echo "$first" | cut -d' ' -f2)
+  hb1=$(echo "$first" | cut -d' ' -f3)
+  hb2=$(echo "$second" | cut -d' ' -f3)
+  if [ "$port" != "$want" ]; then
+    echo "FAIL list_self node $1: got port [$port], want [$want]"
+  elif [ -z "$hb1" ] || [ -z "$hb2" ] || [ "$hb2" -le "$hb1" ]; then
+    echo "FAIL list_self node $1: heartbeat not increasing [$hb1] -> [$hb2]"
+  else
+    echo "PASS list_self node $1: port $port, heartbeat $hb1 -> $hb2"
+  fi
+}
 
 check() {
   got=$(list_mem $1)
@@ -87,40 +94,10 @@ leave 2
 check 5 "9081 9085"
 join 2
 check 1 "9081 9082 9085"
-
-
-
+check_list_self 1
+check_list_self 5
 
 stop_all
 
-
-# sleep 3
-# check 1 "9081 9082"
-
-# check 3 "9081 9082 9083"
-
-# echo "== 加入 4 5"
-# start_node 4
-# start_node 5
-# sleep 3
-# check 1 "9081 9082 9083 9084 9085"
-# check 2 "9081 9082 9083 9084 9085"
-# check 3 "9081 9082 9083 9084 9085"
-# check 4 "9081 9082 9083 9084 9085"
-# check 5 "9081 9082 9083 9084 9085"
-
-# echo "== 4 5 離開"
-# send 4 leave
-# send 5 leave
-# sleep 10 # Alive -> Suspicious (2s) -> Dead (2s) -> 移除 (4s)
-# check 1 "9081 9082 9083"
-# check 2 "9081 9082 9083"
-# check 3 "9081 9082 9083"
-
-# echo "== node 1 最後的 list_mem"
-# > out1.txt
-# send 1 list_mem
-# sleep 1
-# grep "^127.0.0.1" out1.txt
 
 

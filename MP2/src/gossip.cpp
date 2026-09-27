@@ -28,22 +28,34 @@ void GossipProtocol::set_to(PROTOCOL_MODE mode) {
   }
 }
 
-void GossipProtocol::check_and_update_mode(std::string &message) {
-  if (message.rfind("MODE:", 0) == 0) {
-    std::istringstream iss(message);
-    std::string first_line;
-    if (std::getline(iss, first_line)) {
-      std::stringstream mss(first_line);
-      std::string tag, mode_str, ver_str;
-      if (std::getline(mss, tag, ':') && std::getline(mss, mode_str, ':') &&
-          std::getline(mss, ver_str, ':')) {
-        try {
-          mode = static_cast<PROTOCOL_MODE>(std::stoi(mode_str));
-          version = std::stoi(ver_str);
-        } catch (...) {
-        }
-      }
-    }
+bool GossipProtocol::check_and_update_mode(const std::string &message) {
+  if (message.rfind("MODE:", 0) != 0)
+    return false;
+  std::istringstream iss(message);
+  std::string first_line;
+  if (!std::getline(iss, first_line))
+    return false;
+  std::stringstream mss(first_line);
+  std::string tag, mode_str, ver_str;
+  if (!(std::getline(mss, tag, ':') && std::getline(mss, mode_str, ':') &&
+        std::getline(mss, ver_str, ':')))
+    return false;
+  try {
+    PROTOCOL_MODE in_mode = static_cast<PROTOCOL_MODE>(std::stoi(mode_str));
+    int in_version = std::stoi(ver_str);
+    // Only a newer switch wins; otherwise nodes that have not heard about the
+    // switch yet would flip everyone back with their stale MODE header.
+    // Concurrent switches with the same version: the higher mode value wins.
+    int local_version = version.load();
+    if (in_version < local_version ||
+        (in_version == local_version && in_mode <= mode.load()))
+      return false;
+    PROTOCOL_MODE old_mode = mode.load();
+    mode = in_mode;
+    version = in_version;
+    return old_mode != in_mode;
+  } catch (...) {
+    return false;
   }
 }
 
@@ -79,16 +91,31 @@ void GossipEngine::set_drop_rate(float r) { drop_rate = r; }
 void GossipEngine::switch_mode(const std::string &mode_str) {
   if (mode_str == "suspect") {
     gossip_proto.set_to(PROTOCOL_MODE::GOSSIP_S);
-    member_list.close_suspicious();
   } else if (mode_str == "nosuspect") {
     gossip_proto.set_to(PROTOCOL_MODE::GOSSIP);
+    // No suspicion without GOSSIP_S: clear it instead of letting it turn Dead.
+    member_list.close_suspicious();
   } else {
     throw std::invalid_argument(
         "Variable mode_str invalid for GossipEngine::switch_mode.");
   }
+  logger.info("SWITCH mode=" + mode_str + " version=" +
+              std::to_string(gossip_proto.version.load()));
   if (is_running) {
     sendMessage(gossip_proto.encode() + member_list.encode());
   }
+}
+
+void GossipEngine::on_mode_received(const std::string &message) {
+  if (!gossip_proto.check_and_update_mode(message))
+    return;
+  PROTOCOL_MODE mode = gossip_proto.mode.load();
+  logger.info(std::string("SWITCH mode=") +
+              (mode == PROTOCOL_MODE::GOSSIP_S ? "suspect" : "nosuspect") +
+              " version=" + std::to_string(gossip_proto.version.load()) +
+              " src=remote");
+  if (mode == PROTOCOL_MODE::GOSSIP)
+    member_list.close_suspicious();
 }
 
 bool GossipEngine::should_drop_incoming_message(std::string _,
@@ -175,7 +202,7 @@ void GossipEngine::join() {
         reply_data.append(reply_buf, n_read);
       }
       if (!reply_data.empty()) {
-        gossip_proto.check_and_update_mode(reply_data);
+        on_mode_received(reply_data);
         member_list.update(member_list.decode(reply_data), INTRODUCER_IP + ":" + INTRODUCER_PORT);
       }
     } else {
@@ -320,7 +347,7 @@ void GossipEngine::recvMessage() {
         close(target_fd);
       } else {
         close(target_fd);
-        gossip_proto.check_and_update_mode(result);
+        on_mode_received(result);
         if (member_list.update(member_list.decode(result), sender_info)) {
           member_list.increment_self_heartbeat();
           sendMessage(gossip_proto.encode() + member_list.encode());

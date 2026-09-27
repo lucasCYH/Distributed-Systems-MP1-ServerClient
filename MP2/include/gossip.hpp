@@ -11,7 +11,9 @@ class GossipProtocol
 
 public:
   void set_to(PROTOCOL_MODE mode);
-  void check_and_update_mode(std::string &message);
+  // Adopts the mode in a "MODE:<mode>:<version>" header if it is newer.
+  // Returns true when the local mode changed.
+  bool check_and_update_mode(const std::string &message);
   std::string encode();
 
   std::atomic<int> version{0};
@@ -51,6 +53,7 @@ public:
   void set_drop_rate(float);
   void switch_mode(const std::string &mode_str);
   bool should_drop_incoming_message(std::string, float drop_rate);
+  void on_mode_received(const std::string &message);
 
 private:
   int listen_fd{-1};

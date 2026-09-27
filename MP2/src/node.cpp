@@ -116,6 +116,10 @@ bool MembershipList::update(const vector<Node> &arrive, const string &sender) {
         if (newer || worse) {
             if (in.state == MachineState::Left)
                 logger.info("LEAVE " + id(in) + " src=" + sender);
+            else if (in.state == MachineState::Suspicious && it->state != MachineState::Suspicious)
+                logger.warn("SUSPECT " + id(in) + " src=" + sender);
+            else if (in.state == MachineState::Alive && it->state == MachineState::Suspicious)
+                logger.info("UNSUSPECT " + id(in) + " src=" + sender);
             else if (in.state == MachineState::Dead)
                 logger.warn("FAIL " + id(in) + " src=" + sender);
             it->heartbeat = in.heartbeat;
@@ -179,15 +183,20 @@ void MembershipList::display_suspects() {
     std::lock_guard<std::mutex> lk(mu_);
     for (Node& node: nodes) {
         if (node.state == MachineState::Suspicious) {
-            std::cout << this_node.ip << " " << this_node.port << " " << this_node.heartbeat << std::endl;
+            std::cout << node.ip << " " << node.port << " " << node.heartbeat << std::endl;
         }
     }
 }
 
 void MembershipList::close_suspicious() {
+    std::lock_guard<std::mutex> lk(mu_);
+    auto now = chrono::steady_clock::now();
     for (Node& node: nodes) {
         if (node.state == MachineState::Suspicious) {
+            // Fresh timeout window, otherwise it is marked Dead on the next round.
             node.state = MachineState::Alive;
+            node.last_update = now;
+            logger.info("UNSUSPECT " + id(node) + " reason=nosuspect");
         }
     }
 }
