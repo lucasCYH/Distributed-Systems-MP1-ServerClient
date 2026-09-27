@@ -19,6 +19,7 @@
 #define K 3
 
 std::string INTRODUCER_IP = "10.0.0.1";
+// GOSSIP: 9080, grep server: 9081
 std::string INTRODUCER_PORT = "9080";
 
 void GossipProtocol::set_to(PROTOCOL_MODE mode) {
@@ -43,9 +44,7 @@ bool GossipProtocol::check_and_update_mode(const std::string &message) {
   try {
     PROTOCOL_MODE in_mode = static_cast<PROTOCOL_MODE>(std::stoi(mode_str));
     int in_version = std::stoi(ver_str);
-    // Only a newer switch wins; otherwise nodes that have not heard about the
-    // switch yet would flip everyone back with their stale MODE header.
-    // Concurrent switches with the same version: the higher mode value wins.
+    // Only a newer switch wins.
     int local_version = version.load();
     if (in_version < local_version ||
         (in_version == local_version && in_mode <= mode.load()))
@@ -169,7 +168,6 @@ void GossipEngine::join() {
   }
   Node node = member_list.get_self();
   if (node.ip != INTRODUCER_IP || node.port != INTRODUCER_PORT) {
-    // 透過 TCP 送給 Introducer
     int sock = socket(AF_INET, SOCK_STREAM, 0);
     if (sock < 0)
       return;
@@ -195,7 +193,7 @@ void GossipEngine::join() {
       send(sock, message.c_str(), message.size(), 0);
       shutdown(sock, SHUT_WR);
 
-      char reply_buf[65536];
+      char reply_buf[4096];
       std::string reply_data;
       ssize_t n_read;
       while ((n_read = recv(sock, reply_buf, sizeof(reply_buf), 0)) > 0) {

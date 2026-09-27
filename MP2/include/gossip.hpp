@@ -10,7 +10,7 @@ class GossipProtocol {
 
 public:
   void set_to(PROTOCOL_MODE mode);
-  // Adopts the mode in a "MODE:<mode>:<version>" header if it is newer.
+  // Checks if the message contains "MODE".
   // Returns true when the local mode changed.
   bool check_and_update_mode(const std::string &message);
   std::string encode();
@@ -21,8 +21,6 @@ public:
 
 class GossipEngine {
 private:
-  // Declared before member_list: members are constructed in declaration
-  // order, and member_list holds a reference to this logger.
   Logger logger;
 
 public:
@@ -48,8 +46,10 @@ public:
   void display_suspect();
   void display_protocol();
   void set_drop_rate(float);
+  // The user switch protocal on this machine.
   void switch_mode(const std::string &mode_str);
   bool should_drop_incoming_message(std::string, float drop_rate);
+  // When this node receive data from another node with a newer version.
   void on_mode_received(const std::string &message);
 
 private:

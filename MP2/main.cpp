@@ -45,10 +45,6 @@ int main(int argc, char **argv) {
 
   Options opt;
   string err = parse_args(argc, argv, opt);
-  // if (!err.empty()) {
-  //   logger.error("parse_args " + err);
-  //   return 1;
-  // }
 
   // Machine 1 is the introducer.
   machine_config cfg;

@@ -56,8 +56,8 @@ public:
   Node get_self();
   void join();
   void leave();
-  bool update(const std::vector<Node> &arrive,
-              const std::string &sender); // true: suspected, false: normal
+  // Returns true if some nodes are suspected.
+  bool update(const std::vector<Node> &arrive, const std::string &sender);
   void close_suspicious();
   std::vector<Node> get_random_k_members(int k);
   std::string encode();
@@ -68,7 +68,7 @@ public:
   std::vector<Node> decode(std::string &s);
 
 private:
-  // Heartbeat, recvMessage and main.cpp all use this same resource.
+  // Heartbeat, recvMessage and main all use this same resource.
   mutable std::mutex mu_;
   Logger &logger; // owned by GossipEngine
 };
