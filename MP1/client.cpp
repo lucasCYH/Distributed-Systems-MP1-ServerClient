@@ -49,7 +49,9 @@ Log_Query receivedData(int socket_fd, int machine_id) {
     result.line_num = -1;
   } else {
     result.line_num = result.line_num - 2;
-    result.content = "machine." + std::to_string(machine_id) + ".log" + "\nFind lines: " + std::to_string(result.line_num) + "\n" + result.content;
+    result.content = "machine." + std::to_string(machine_id) + ".log" +
+                     "\nFind lines: " + std::to_string(result.line_num) + "\n" +
+                     result.content;
     result.content.resize(result.content.size() - delimiter_size);
   }
 
@@ -121,7 +123,7 @@ int main() {
   std::string command;
   getline(std::cin, command);
 
-  while(command != "end") {
+  while (command != "end") {
     std::string tag = command;
     std::vector<std::thread> threads;
 
@@ -134,7 +136,7 @@ int main() {
 
     for (size_t i = 0; i < machine_cfgs.size(); i++) {
       threads.emplace_back(worker_task, i, command, std::ref(machine_cfgs),
-                          std::ref(results));
+                           std::ref(results));
     }
 
     {
@@ -156,8 +158,10 @@ int main() {
     std::cout << "\nSummary:" << std::endl;
     int sum = 0;
 
-    for (size_t i = 0 ; i < summary.size() ; i++) {
-      std::cout << "machine." + std::to_string(i + 1) + ".log: " + std::to_string(std::max(summary[i], 0)) << std::endl;
+    for (size_t i = 0; i < summary.size(); i++) {
+      std::cout << "machine." + std::to_string(i + 1) +
+                       ".log: " + std::to_string(std::max(summary[i], 0))
+                << std::endl;
       sum = sum + std::max(0, summary[i]);
     }
 

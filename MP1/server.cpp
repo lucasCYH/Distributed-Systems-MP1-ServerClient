@@ -121,10 +121,13 @@ int main(int argc, char **argv) {
       }
       pclose(result);
       if (MID_INTERRPUT_TEST) {
-        if (machine_id == 8) sleep(1);
-        if (machine_id == 5) sleep(5);
+        if (machine_id == 8)
+          sleep(1);
+        if (machine_id == 5)
+          sleep(5);
       };
-      send(target_fd, "\n__STREAM_COMPLETE__\n", sizeof("\n__STREAM_COMPLETE__\n") - 1, 0);
+      send(target_fd, "\n__STREAM_COMPLETE__\n",
+           sizeof("\n__STREAM_COMPLETE__\n") - 1, 0);
       t.extra = "bytes=" + std::to_string(total);
     }
     printf("Machine %d complete.\n", machine_id);

@@ -1,12 +1,11 @@
-# include <string>
-# include <sys/socket.h>
-# include <iostream>
+#include <iostream>
+#include <string>
+#include <sys/socket.h>
 
 int NUM_OF_MACHINE = 10;
 using namespace std;
 
-
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
   if (argc > 2) {
     cout << "Usage: ./bins/dispatch_log [somehowFrequency]" << endl;
     return 1;
@@ -16,7 +15,8 @@ int main(int argc, char** argv) {
   // generate log file from local
   for (int i = 1; i <= NUM_OF_MACHINE; i++) {
     string path = "./bins/LogGenerator " + to_string(i);
-    if (argc == 2) path = path + " " + argv[1];
+    if (argc == 2)
+      path = path + " " + argv[1];
     const char *command = path.c_str();
     int result = system(command);
     if (result == 0)

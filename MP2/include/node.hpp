@@ -1,11 +1,11 @@
 #pragma once
 #include <algorithm>
-#include <cstdint>
-#include <mutex>
-#include <ctime>
 #include <chrono>
+#include <cstdint>
+#include <ctime>
 #include <iostream>
 #include <logger.hpp>
+#include <mutex>
 #include <numeric>
 #include <random>
 #include <sstream>
@@ -56,13 +56,15 @@ public:
   Node get_self();
   void join();
   void leave();
-  bool update(const std::vector<Node> &arrive, const std::string &sender); // true: suspected, false: normal
+  bool update(const std::vector<Node> &arrive,
+              const std::string &sender); // true: suspected, false: normal
   void close_suspicious();
   std::vector<Node> get_random_k_members(int k);
   std::string encode();
   void increment_self_heartbeat();
   void check_timeouts(const FailureTimeouts &timeout, PROTOCOL_MODE mode);
-  // Parses a gossip/join message body; malformed entries are logged and skipped.
+  // Parses a gossip/join message body; malformed entries are logged and
+  // skipped.
   std::vector<Node> decode(std::string &s);
 
 private:

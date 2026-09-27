@@ -19,7 +19,7 @@ static ifstream open_config_file(const string &path) {
 
 vector<machine_config> read_all_machine_config(const string &path) {
   ifstream file = open_config_file(path);
-  
+
   if (!file.is_open()) {
     std::cout << "????" << std::endl;
     throw runtime_error("cannot open machine config: " + path);

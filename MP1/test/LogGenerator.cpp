@@ -29,9 +29,11 @@ string timeToString(time_t timeValue) {
   return oss.str();
 }
 
-int main(int argc, char** argv) { // machine_id, unittest for which percent
+int main(int argc, char **argv) { // machine_id, unittest for which percent
   if (argc < 2 || argc > 3) {
-    cerr << "Usage: LogGenerator [machine_id] [somewhatFrequentValue (optional)]" << endl;
+    cerr
+        << "Usage: LogGenerator [machine_id] [somewhatFrequentValue (optional)]"
+        << endl;
     return 1;
   }
 
@@ -93,7 +95,8 @@ int main(int argc, char** argv) { // machine_id, unittest for which percent
   int offsetRegex = 83;
   int offsetSomewhatFrequent = 52;
   int SomewhatFrequent = 100; // TODO: adjustable (default: 6000 lines)
-  if (argc == 3) SomewhatFrequent = stoi(argv[2]);
+  if (argc == 3)
+    SomewhatFrequent = stoi(argv[2]);
   int frequent = 5; // 20% (120000 lines)
   int offsetFrequent = 1;
   time_t curTime = 1000000000;

@@ -1,10 +1,10 @@
 #include <arpa/inet.h>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <gossip.hpp>
 #include <logger.hpp>
-#include <cstdlib>
 #include <mutex>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -86,10 +86,7 @@ void GossipEngine::display_protocol() {
   std::cout << out << std::endl;
 }
 
-void GossipEngine::set_drop_rate(float r) {
-  drop_rate = r;
-  
-}
+void GossipEngine::set_drop_rate(float r) { drop_rate = r; }
 
 void GossipEngine::switch_mode(const std::string &mode_str) {
   if (mode_str == "suspect") {
@@ -102,8 +99,8 @@ void GossipEngine::switch_mode(const std::string &mode_str) {
     throw std::invalid_argument(
         "Variable mode_str invalid for GossipEngine::switch_mode.");
   }
-  logger.info("SWITCH mode=" + mode_str + " version=" +
-              std::to_string(gossip_proto.version.load()));
+  logger.info("SWITCH mode=" + mode_str +
+              " version=" + std::to_string(gossip_proto.version.load()));
   if (is_running) {
     sendMessage(gossip_proto.encode() + member_list.encode());
   }
@@ -206,7 +203,8 @@ void GossipEngine::join() {
       }
       if (!reply_data.empty()) {
         on_mode_received(reply_data);
-        member_list.update(member_list.decode(reply_data), INTRODUCER_IP + ":" + INTRODUCER_PORT);
+        member_list.update(member_list.decode(reply_data),
+                           INTRODUCER_IP + ":" + INTRODUCER_PORT);
       }
     } else {
       logger.error(INTRODUCER_PORT + " failed" + strerror(errno));
@@ -272,7 +270,8 @@ void GossipEngine::sendMessage(std::string message) {
       shutdown(sock, SHUT_WR);
 
     } else {
-      logger.error("SendMessage " + member[i].ip + ":" + member[i].port + " failed: " + strerror(errno));
+      logger.error("SendMessage " + member[i].ip + ":" + member[i].port +
+                   " failed: " + strerror(errno));
     }
 
     close(sock);
@@ -308,7 +307,8 @@ void GossipEngine::recvMessage() {
   // No SO_REUSEPORT: a second instance on the same port must fail here instead
   // of silently splitting incoming gossip with the first one.
   if (bind(listen_fd, res->ai_addr, res->ai_addrlen) == -1) {
-    logger.error("bind port " + member_list.get_self().port + " failed: " + strerror(errno));
+    logger.error("bind port " + member_list.get_self().port +
+                 " failed: " + strerror(errno));
   }
 
   freeaddrinfo(res);
