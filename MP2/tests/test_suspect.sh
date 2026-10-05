@@ -1,9 +1,14 @@
 #!/bin/bash
 # switch {suspect, nosuspect} + display_suspects + display_protocol
-make -C MP2
-BIN=$(pwd)/MP2/bins/mp2
+if [ -d "MP2" ]; then
+  make -C MP2
+  BIN="$(pwd)/MP2/bins/mp2"
+else
+  make
+  BIN="$(pwd)/bins/mp2"
+fi
 WORK=$(mktemp -d)
-cd $WORK
+cd "$WORK"
 
 echo "1 127.0.0.1 9081" >  machines.txt
 echo "2 127.0.0.1 9082" >> machines.txt
@@ -12,7 +17,7 @@ echo "4 127.0.0.1 9084" >> machines.txt
 
 start_node() {
   touch cmd$1.txt
-  tail -f cmd$1.txt | $BIN -i $1 -c machines.txt >> out$1.txt &
+  tail -f cmd$1.txt | "$BIN" -i $1 -c machines.txt >> out$1.txt &
   sleep 0.5
 }
 
@@ -24,7 +29,7 @@ stop_all() {
   pkill -f "tail -f cmd"
   sleep 1
   pkill -f "$BIN"
-  rm -rf $WORK
+  rm -rf "$WORK"
 }
 
 send() {
@@ -95,7 +100,7 @@ for n in 1 2 4; do
 done
 
 crash_node 4
-expect "display_suspects node 1 (nosuspect)" "$(poll_suspects 1)" ""
+expect "display_suspects node 1 (nosuspect)" "$(poll_suspects 1)" "9083"
 sleep 2
 expect "node 4 removed" "$(run 1 list_mem | ports)" "9081 9082"
 

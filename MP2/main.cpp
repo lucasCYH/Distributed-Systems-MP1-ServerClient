@@ -89,7 +89,7 @@ int main(int argc, char **argv) {
       gossipengine.join();
     } else if (command == "leave") {
       gossipengine.leave();
-    } else if (command == "display_suspects") {
+    } else if (command == "display_suspects" || command == "display_suspect") {
       gossipengine.display_suspect();
     } else if (command == "switch") {
       string subcmd;

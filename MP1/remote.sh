@@ -35,7 +35,6 @@ deploy() {
 
   wait
 
-  ./bins/dispatch_log
 }
 
 

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <ctime>
 #include <gossip.hpp>
+#include <iomanip>
 #include <iostream>
 #include <mutex>
 #include <node.hpp>
@@ -17,9 +18,25 @@ using namespace std;
 
 static string id(const Node &node) { return node.ip + ":" + node.port; }
 
+static string get_current_time_str() {
+  auto now = chrono::system_clock::now();
+  auto t = chrono::system_clock::to_time_t(now);
+  auto ms = chrono::duration_cast<chrono::milliseconds>(
+                now.time_since_epoch()) %
+            1000;
+  ostringstream ss;
+  ss << put_time(localtime(&t), "%F %T") << "."
+     << setfill('0') << setw(3) << ms.count();
+  return ss.str();
+}
+
 MembershipList::MembershipList(string ip, string port, Logger &logger)
     : logger(logger) {
   this->initiate(ip, port);
+}
+
+void MembershipList::record_suspect(const string &ip, const string &port) {
+  suspect_history.push_back({ip, port, get_current_time_str()});
 }
 
 void MembershipList::initiate(string ip, string port) {
@@ -32,11 +49,14 @@ void MembershipList::initiate(string ip, string port) {
                             .count());
   this_node.state = MachineState::Alive;
   nodes.push_back(this_node);
+  suspect_history.clear();
 }
 
 void MembershipList::list_mem() {
   std::lock_guard<std::mutex> lk(mu_);
   for (Node &node : nodes) {
+    if (node.state == MachineState::Dead || node.state == MachineState::Left)
+      continue;
     std::cout << node.ip << " " << node.port << " " << node.heartbeat
               << std::endl;
   }
@@ -113,7 +133,12 @@ bool MembershipList::update(const vector<Node> &arrive, const string &sender) {
         Node fresh = in;
         fresh.last_update = now;
         nodes.push_back(fresh);
-        logger.info("JOIN " + id(in) + " src=" + sender);
+        if (in.state == MachineState::Suspicious) {
+          record_suspect(in.ip, in.port);
+          logger.warn("SUSPECT " + id(in) + " src=" + sender);
+        } else {
+          logger.info("JOIN " + id(in) + " src=" + sender);
+        }
       }
       continue;
     }
@@ -127,8 +152,10 @@ bool MembershipList::update(const vector<Node> &arrive, const string &sender) {
       if (in.state == MachineState::Left)
         logger.info("LEAVE " + id(in) + " src=" + sender);
       else if (in.state == MachineState::Suspicious &&
-               it->state != MachineState::Suspicious)
+               it->state != MachineState::Suspicious) {
+        record_suspect(in.ip, in.port);
         logger.warn("SUSPECT " + id(in) + " src=" + sender);
+      }
       else if (in.state == MachineState::Alive &&
                it->state == MachineState::Suspicious)
         logger.info("UNSUSPECT " + id(in) + " src=" + sender);
@@ -169,6 +196,7 @@ void MembershipList::check_timeouts(const FailureTimeouts &timeout,
       node.last_update = now;
       if (mode == PROTOCOL_MODE::GOSSIP_S) {
         node.state = MachineState::Suspicious;
+        record_suspect(node.ip, node.port);
         string msg = "SUSPECT " + id(node);
         logger.warn(msg);
         std::cout << msg << std::endl;
@@ -199,11 +227,9 @@ void MembershipList::check_timeouts(const FailureTimeouts &timeout,
 
 void MembershipList::display_suspects() {
   std::lock_guard<std::mutex> lk(mu_);
-  for (Node &node : nodes) {
-    if (node.state == MachineState::Suspicious) {
-      std::cout << node.ip << " " << node.port << " " << node.heartbeat
-                << std::endl;
-    }
+  for (const auto &record : suspect_history) {
+    std::cout << record.ip << " " << record.port << " " << record.time_str
+              << std::endl;
   }
 }
 

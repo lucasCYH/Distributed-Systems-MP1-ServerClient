@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 set -u
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 EXCLUDE_OPTS=(
     --exclude='.git'
     --exclude='*.o'
+    --exclude='bin/'
     --exclude='bins/'
     --exclude='logs/'
+    --exclude='.venv'
+    --exclude='.DS_Store'
 )
 
 RSYNC_SSH="ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
@@ -31,8 +36,9 @@ deploy() {
         (
             target=$(host_of "$id")
             $SSH "$target" "mkdir -p ~/$DIR" \
-            && rsync -az --delete "${EXCLUDE_OPTS[@]}" -e "$RSYNC_SSH" ./ "$target:~/$DIR/" \
-            && $SSH "$target" "make -C ~/$DIR/MP2 clean && make -C ~/$DIR/MP2" >/dev/null \
+            && rsync -az --delete "${EXCLUDE_OPTS[@]}" -e "$RSYNC_SSH" "$SCRIPT_DIR/" "$target:~/$DIR/" \
+            && $SSH "$target" "make -C ~/$DIR/MP2 clean && make -C ~/$DIR/MP2 && ln -sfn ~/$DIR/MP2 ~/MP2" >/dev/null \
+            && $SSH "$target" "make -C ~/$DIR/MP1 clean && make -C ~/$DIR/MP1 && ln -sfn ~/$DIR/MP1 ~/MP1" >/dev/null \
             && echo "[ok]   deploy id=$id" || echo "[FAIL] deploy id=$id" \
         ) &
     done
@@ -54,7 +60,7 @@ stop() {
     for id in $(ids "${1:-}"); do
         (
             target=$(host_of "$id")
-            $SSH "$target" "pkill -9 -u \$(id -un) -x $BIN; pkill -9 -u \$(id -un) -x server; true" \
+            $SSH "$target" "pkill -9 -u \$(id -un) -x $BIN; pkill -9 -u \$(id -un) -x server; pkill -9 -u \$(id -un) -f 'tail -f cmd'; true" \
             && echo "[ok]   stop id=$id" || echo "[FAIL] stop id=$id"
         ) &
     done

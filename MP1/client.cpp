@@ -49,7 +49,7 @@ Log_Query receivedData(int socket_fd, int machine_id) {
     result.line_num = -1;
   } else {
     result.line_num = result.line_num - 2;
-    result.content = "machine." + std::to_string(machine_id) + ".log" +
+    result.content = "/Distributed-Systems/logs/machine." + std::to_string(machine_id) + ".log" +
                      "\nFind lines: " + std::to_string(result.line_num) + "\n" +
                      result.content;
     result.content.resize(result.content.size() - delimiter_size);

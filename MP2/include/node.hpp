@@ -31,6 +31,12 @@ struct FailureTimeouts {
   std::chrono::milliseconds dead{4000};
 };
 
+struct SuspectRecord {
+  std::string ip;
+  std::string port;
+  std::string time_str;
+};
+
 class Node {
 public:
   std::string ip;
@@ -46,12 +52,14 @@ class MembershipList {
 public:
   std::vector<Node> nodes;
   Node this_node;
+  std::vector<SuspectRecord> suspect_history;
 
   MembershipList(std::string ip, std::string port, Logger &logger);
 
   void initiate(std::string ip, std::string port);
   void list_mem();
   void display_suspects();
+  void record_suspect(const std::string &ip, const std::string &port);
   void list_self();
   Node get_self();
   void join();

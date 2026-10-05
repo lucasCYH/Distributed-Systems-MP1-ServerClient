@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <sys/stat.h>
+#include <algorithm>
 
 enum class Level { INFO, WARN, ERROR };
 
