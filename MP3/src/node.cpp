@@ -161,7 +161,7 @@ bool MembershipList::update(const vector<Node> &arrive, const string &sender) {
 
   for (const Node &in : arrive) {
     if (in.ip == this_node.ip && in.port == this_node.port) {
-      if (in.state == MachineState::Suspicious)
+      if (in.state == MachineState::Suspicious || in.state == MachineState::Dead)
         suspected = true;
       continue;
     }
@@ -169,7 +169,9 @@ bool MembershipList::update(const vector<Node> &arrive, const string &sender) {
     auto it = std::find_if(nodes.begin(), nodes.end(), [&](const Node &n) {
       return n.ip == in.ip && n.port == in.port;
     });
-
+    auto ring_it = std::find_if(ring_nodes.begin(), ring_nodes.end(), [&](const Node &n) {
+      return n.ip == in.ip && n.port == in.port;
+    });
     
 
     // found new neighbor
@@ -182,9 +184,7 @@ bool MembershipList::update(const vector<Node> &arrive, const string &sender) {
         fresh.node_id = get_node_id_from_config(fresh.ip, fresh.port);
         nodes.push_back(fresh);
 
-        auto ring_it = std::find_if(ring_nodes.begin(), ring_nodes.end(), [&](const Node &n) {
-        return n.ip == in.ip && n.port == in.port;
-        });
+        
         if (ring_it == ring_nodes.end()) {
           ring_nodes.push_back(fresh);
           std::sort(ring_nodes.begin(), ring_nodes.end(), &cmp);
@@ -200,16 +200,16 @@ bool MembershipList::update(const vector<Node> &arrive, const string &sender) {
       }
       continue;
     }
-
-    // found new neighbor (add to ring)
     
 
     bool newer = in.heartbeat > it->heartbeat;
     bool worse = in.heartbeat == it->heartbeat &&
                  state_rank(in.state) > state_rank(it->state);
-    if (it->state == MachineState::Dead || it->state == MachineState::Left)
+    if (!newer && (it->state == MachineState::Dead || it->state == MachineState::Left))
       continue;
     if (newer || worse) {
+      if (it->state == MachineState::Dead && in.state == MachineState::Alive)
+        logger.info("RECOVER " + id(in) + " src=" + sender);
       if (in.state == MachineState::Left)
         logger.info("LEAVE " + id(in) + " src=" + sender);
       else if (in.state == MachineState::Suspicious &&
@@ -224,7 +224,10 @@ bool MembershipList::update(const vector<Node> &arrive, const string &sender) {
         logger.warn("FAIL " + id(in) + " src=" + sender);
       it->heartbeat = in.heartbeat;
       it->state = in.state;
-      it->last_update = now;
+      it->last_update = in.last_update;
+      ring_it->heartbeat = in.heartbeat;
+      ring_it->state = in.state;
+      ring_it->last_update = in.last_update;
     }
   }
   return suspected;
@@ -272,18 +275,6 @@ void MembershipList::check_timeouts(const FailureTimeouts &timeout,
       logger.warn("FAIL " + id(node) + " src=local");
     }
   }
-
-  nodes.erase(std::remove_if(nodes.begin(), nodes.end(),
-                             [&](const Node &node) {
-                               bool expired =
-                                   (node.state == MachineState::Dead ||
-                                    node.state == MachineState::Left) &&
-                                   now - node.last_update > timeout.dead;
-                               if (expired)
-                                 logger.info("REMOVE " + id(node));
-                               return expired;
-                             }),
-              nodes.end());
 }
 
 void MembershipList::display_suspects() {
