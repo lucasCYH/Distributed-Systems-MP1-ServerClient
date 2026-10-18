@@ -97,7 +97,7 @@ bool Storage::remove(const std::string &key) {
 }
 
 void Storage::clear_all() {
-    for (int i = 0 ; i < NUM_STRIPES ; i++) {
+    for (size_t i = 0 ; i < NUM_STRIPES ; i++) {
         std::lock_guard<std::mutex> lk(bucket[i].mtx);
         bucket[i].map.clear();
     }
@@ -112,7 +112,7 @@ void Storage::clear_all() {
 std::vector<std::string> Storage::get_all_keys() {
     std::vector<std::string> keys;
 
-    for (int i = 0 ; i < NUM_STRIPES ; i++) {
+    for (size_t i = 0 ; i < NUM_STRIPES ; i++) {
         std::lock_guard<std::mutex> lk(bucket[i].mtx);
         for (const auto &[k, v] : bucket[i].map) {
             keys.push_back(k);

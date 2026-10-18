@@ -4,6 +4,7 @@
 #include <iostream>
 #include <logger.hpp>
 #include <machine.hpp>
+#include <storage.hpp>
 #include <sstream>
 #include <string>
 #include <SHA1.hpp>
@@ -63,6 +64,11 @@ int main(int argc, char **argv) {
 
   GossipEngine gossipengine(cfg.ip, port, cfg.id);
   gossipengine.start();
+
+  string dir = "data/machine_" + to_string(cfg.id);
+  Storage storage(dir);
+  storage.recover();
+
 
   string line;
 
@@ -124,6 +130,17 @@ int main(int argc, char **argv) {
         } else {
           cout << "Usage: ls <key>" << endl;
         }
+    } else if (command == "liststore") {
+      uint64_t self_ring_id = gossipengine.member_list.this_node.ring_id;
+      vector<string> keys = storage.get_all_keys();
+      cout << "=== Local Storage (Node Ring ID: " << self_ring_id << ") ===" << endl;
+      cout << "Total Keys: " << keys.size() << endl;
+      for (const auto &k : keys) {
+        uint64_t key_id = SHA1::hash64(k);
+        cout << "Key: " << k << " | Key ID: " << key_id << " | Local Ring ID: " << self_ring_id << endl;
+      }
+
+      cout << endl;
     } else {
       cout << "Command Invalid: " << command << endl;
     }

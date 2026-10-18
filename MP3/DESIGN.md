@@ -49,18 +49,19 @@
   - 收到寫入並在發送 ACK 前，必須寫入磁碟並執行 `fsync`，記錄 Key、Value、版本資訊（Timestamp/Tag）。
   - 節點重啟時自動從硬碟載入已持久化的資料與元數據。
 - [x] **模式切換資料清空**：支援在切換 Consistency Mode（Strong $\leftrightarrow$ Eventual）時清空所有 KV 資料與 metadata。
-- [ ] **CLI 指令支援**：實作 `liststore` 列出本地儲存的所有 Key 名稱、KeyID 與本機 Ring ID。
+- [x] **CLI 指令支援**：實作 `liststore` 列出本地儲存的所有 Key 名稱、KeyID 與本機 Ring ID。
 
 ---
 
-### 步驟四：網路 RPC 與通訊架構 (Networking & Concurrency)
-- [ ] **通訊層建立**：建立高併發 TCP Server/Client，支援 1 MiB 傳輸。
-- [ ] **通訊協定規範**：定義 Coordinator 與 Replicas 之間的 Request/Response 訊息格式（PUT, GET, ACK, READ_REPAIR, MODE_SWITCH 等）。
-- [ ] **終端即時輸出規範**：
+### 步驟四：網路 RPC 與通訊架構 (Networking & Concurrency) 【🔄 核心已完成】
+- [x] **通訊層建立**：建立高併發 TCP Server/Client，支援 1 MiB 傳輸與 `SO_REUSEADDR`。
+- [x] **通訊協定規範**：定義二進位長度前綴 `KVMessage` 與 `kv_protocol` 序列化/反序列化（PUT, GET, GET_TAG, CLEAR 等）。
+- [x] **終端即時輸出規範**：
   - Replica 收到與回應請求時，即時印出：
     `<local timestamp>: <received|responded><get|put> <key>`
   - Client 端在操作完成時印出完成狀態，PUT 需列出被寫入成功的 VMs。
-- [ ] **逾時與容錯機制**：在指定 timeout 內若無法湊齊 Quorum，需明確回傳 **timeout/error**，不可回傳 `NOT_FOUND`。
+- [x] **逾時與容錯機制**：使用非阻塞 `connect` 與 `poll` 實作精確逾時（預設 2 秒），連線失敗或超時立即回報，嚴禁誤判為 `NOT_FOUND`。
+- [x] **單一副本讀取**：實作 `get_from_replica` 專供測試讀取指定單一節點。
 
 ---
 
@@ -102,6 +103,13 @@
 
 ## 三、決策歷史紀錄 (Changelog)
 
+* **2026-10-18**：
+  * 完成「步驟三 CLI 收尾」：在 `main.cpp` 整合 `Storage`，實作 `liststore` 指令列出本地所有 Key、KeyID 與本機 Ring ID。
+  * 完成「步驟四：網路 RPC 與通訊架構 (Networking & Concurrency)」之核心實作：
+    * 設計並實作二進位長度前綴協定 `KVMessage` 與 `kv_protocol`（支援 1 MiB 任意二進位資料與 null byte）。
+    * 實作 `KVServer` TCP 副本服務端，支援多執行緒併發連線，並符合規格要求的精準時間戳記終端日誌。
+    * 實作 `KVCoordinator` 客戶端基石：非阻塞 `connect` 與 `poll` 2 秒逾時保護、`call_rpc` 與 `get_from_replica`。
+    * 撰寫 `test_step4_rpc.cpp` 整合測試，6 大測試項目（Server 啟停、PUT/GET RPC、NOT_FOUND 判定、1 MiB 傳輸、逾時保護）全數通過。
 * **2026-10-17**：
   * 完成「步驟二：MP2 成員管理與故障模型微調 (Fail-Recover Model)」：移除清理刪除節點機制，支援節點重啟後以較大心跳直接恢復為 Alive，拓撲與環保持永久固定，新增 `test_step2.cpp` 通過測試。
   * 完成「步驟三：本地儲存引擎與持久化 (Local Storage Engine & Durability)」：設計並實作 `Storage` 類別，採用 64 個 Lock Striping 分段鎖消除全局鎖競爭；支援 1 MiB 任意 binary 資料與 `fsync` 原子檔案替換持久化；實作崩潰自動復原與清理未完成暫存檔；新增 `test_storage.cpp` 通過測試。

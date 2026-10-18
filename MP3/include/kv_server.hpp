@@ -1,0 +1,26 @@
+#pragma once
+#include <atomic>
+#include <string>
+#include <thread>
+#include <storage.hpp>
+
+class KVServer {
+public:
+    // port 建議為 gossip_port + 500
+    KVServer(int port, Storage &storage);
+    ~KVServer();
+
+    void start();
+    void stop();
+
+private:
+    int port;
+    Storage &storage;
+    int server_fd{-1};
+    std::atomic<bool> is_running{false};
+    std::thread listen_thread;
+
+    void listen_loop();
+    void handle_client(int client_fd);
+    static std::string get_timestamp_str();
+};
