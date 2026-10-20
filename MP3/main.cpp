@@ -1,10 +1,13 @@
 #include <csignal>
 #include <cstring>
+#include <fstream>
 #include <gossip.hpp>
 #include <iostream>
 #include <logger.hpp>
 #include <machine.hpp>
 #include <storage.hpp>
+#include <kv_coordinator.hpp>
+#include <kv_server.hpp>
 #include <sstream>
 #include <string>
 #include <SHA1.hpp>
@@ -68,6 +71,12 @@ int main(int argc, char **argv) {
   string dir = "data/machine_" + to_string(cfg.id);
   Storage storage(dir);
   storage.recover();
+
+  KVServer kvServer(port + 500, storage);
+
+  kvServer.start();
+
+  KVCoordinator kvCoordinator(gossipengine.member_list, cfg.id);
 
 
   string line;
@@ -141,11 +150,58 @@ int main(int argc, char **argv) {
       }
 
       cout << endl;
-    } else {
+    } else if (command == "getfromreplica") {
+      string vm_addr, key, local_file;
+      if (ss >> vm_addr >> key >> local_file) {
+        string ip = vm_addr;
+        int target_tcp_port = 0;
+        size_t colon_pos = vm_addr.find(":");
+        if (colon_pos != string::npos) {
+          ip = vm_addr.substr(0, colon_pos);
+          target_tcp_port = stoi(vm_addr.substr(colon_pos+1));
+        } else {
+          for (const auto &n : gossipengine.member_list.nodes) {
+            if (n.ip == ip) {
+              target_tcp_port = stoi(n.port) + 500;
+              break;
+            }
+          }
+        }
+
+        if (target_tcp_port == 0) {
+          cout << "Could not resolve port for VM: " << vm_addr << endl;
+        } else {
+          CoordinageGetResult res = kvCoordinator.get_from_replica(ip, target_tcp_port, key);
+
+          if (!res.success) {
+            cout << "getfromreplica failed: " << res.error_msg << endl;
+          } else if (res.not_found) {
+            cout << "Key '" << key << "' NOT FOUND on " << vm_addr << endl;
+          } else {
+            ofstream ofs(local_file, ios::binary);
+            if (! ofs) {
+              cout << "Failed to open local file: " << local_file << endl;
+            } else {
+              ofs.write(res.value.data(), res.value.size());
+              ofs.close();
+              cout << "Successfully retrieved " << key << " (" << res.value.size() 
+                   << " bytes, tag <" << res.tag.timestamp << ", " << res.tag.process_id << ">) to " << local_file << endl;
+            }
+          }
+        }
+      } else {
+        cout << "Usage: getfromreplica <VM_address> <key> <local_file_name>" << endl;
+      }
+    }
+    
+    
+    else {
       cout << "Command Invalid: " << command << endl;
     }
   }
 
   gossipengine.stop();
+  kvServer.stop();
+
   return 0;
 }

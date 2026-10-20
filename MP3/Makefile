@@ -11,7 +11,7 @@ LOGDIR  = logs
 
 BINS = $(BINDIR)/mp2 
 # $(BINDIR)/test_node $(BINDIR)/test_gossip
-OBJS = $(BINDIR)/node.o $(BINDIR)/gossip.o $(BINDIR)/machine.o $(BINDIR)/storage.o $(BINDIR)/kv_protocol.o $(BINDIR)/kv_server.o
+OBJS = $(BINDIR)/node.o $(BINDIR)/gossip.o $(BINDIR)/machine.o $(BINDIR)/storage.o $(BINDIR)/kv_protocol.o $(BINDIR)/kv_server.o $(BINDIR)/kv_coordinator.o
 
 
 all: $(BINS)
@@ -43,6 +43,9 @@ $(BINDIR)/kv_protocol.o: $(SRCDIR)/kv_protocol.cpp $(INCDIR)/kv_protocol.hpp $(I
 
 $(BINDIR)/kv_server.o: $(SRCDIR)/kv_server.cpp $(INCDIR)/kv_server.hpp $(INCDIR)/kv_protocol.hpp $(INCDIR)/storage.hpp | $(BINDIR)
 	$(CXX) $(CXXFLAGS) -c $(SRCDIR)/kv_server.cpp -o $@
+
+$(BINDIR)/kv_coordinator.o: $(SRCDIR)/kv_coordinator.cpp $(INCDIR)/kv_coordinator.hpp $(INCDIR)/kv_protocol.hpp $(INCDIR)/node.hpp | $(BINDIR)
+	$(CXX) $(CXXFLAGS) -c $(SRCDIR)/kv_coordinator.cpp -o $@
 
 # $(BINDIR)/test_node: $(TESTDIR)/test_node.cpp $(BINDIR)/node.o | $(BINDIR)
 # 	$(CXX) $(CXXFLAGS) $< $(BINDIR)/node.o -o $@

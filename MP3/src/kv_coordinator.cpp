@@ -130,3 +130,18 @@ CoordinageGetResult KVCoordinator::get_from_replica(const std::string &vm_ip, in
 
     return res;
 }
+
+PutResult KVCoordinator::put(const std::string &key, const std::string &value) {
+    (void)key;
+    (void)value;
+    PutResult res;
+    res.error_msg = "Not implemented yet";
+    return res;
+}
+
+CoordinageGetResult KVCoordinator::get(const std::string &key) {
+    (void)key;
+    CoordinageGetResult res;
+    res.error_msg = "Not implemented yet";
+    return res;
+}

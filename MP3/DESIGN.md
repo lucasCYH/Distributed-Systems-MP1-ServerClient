@@ -53,7 +53,7 @@
 
 ---
 
-### 步驟四：網路 RPC 與通訊架構 (Networking & Concurrency) 【🔄 核心已完成】
+### 步驟四：網路 RPC 與通訊架構 (Networking & Concurrency) 【✅ 已完成】
 - [x] **通訊層建立**：建立高併發 TCP Server/Client，支援 1 MiB 傳輸與 `SO_REUSEADDR`。
 - [x] **通訊協定規範**：定義二進位長度前綴 `KVMessage` 與 `kv_protocol` 序列化/反序列化（PUT, GET, GET_TAG, CLEAR 等）。
 - [x] **終端即時輸出規範**：
@@ -61,7 +61,8 @@
     `<local timestamp>: <received|responded><get|put> <key>`
   - Client 端在操作完成時印出完成狀態，PUT 需列出被寫入成功的 VMs。
 - [x] **逾時與容錯機制**：使用非阻塞 `connect` 與 `poll` 實作精確逾時（預設 2 秒），連線失敗或超時立即回報，嚴禁誤判為 `NOT_FOUND`。
-- [x] **單一副本讀取**：實作 `get_from_replica` 專供測試讀取指定單一節點。
+- [x] **單一副本讀取與 CLI 整合**：實作 `get_from_replica` 專供測試讀取指定單一節點，並在 `main.cpp` 支援 `getfromreplica <VMaddress> <key> <localfilename>` CLI 指令。
+- [x] **主程式啟動與整合**：在 `main.cpp` 啟動 `KVServer`（背景監聽 `gossip_port + 500`），初始化 `KVCoordinator`，並於結束時優雅關閉。Makefile 納入 `kv_coordinator.o`。
 
 ---
 
