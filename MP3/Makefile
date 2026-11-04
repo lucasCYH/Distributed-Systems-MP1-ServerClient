@@ -59,5 +59,17 @@ $(BINDIR)/kv_coordinator.o: $(SRCDIR)/kv_coordinator.cpp $(INCDIR)/kv_coordinato
 # 	@echo "=============== RUNNING GOSSIP TESTS ==============="
 # 	./$(BINDIR)/test_gossip
 
+$(BINDIR)/test_step5_rr: tests/test_step5_rr.cpp $(OBJS) | $(BINDIR)
+	$(CXX) $(CXXFLAGS) $< $(OBJS) -o $@
+
+test_rr: $(BINDIR)/test_step5_rr
+	(cd .. && ./MP3/bin/test_step5_rr)
+
+$(BINDIR)/test_step5_eventual: tests/test_step5_eventual.cpp $(OBJS) | $(BINDIR)
+	$(CXX) $(CXXFLAGS) $< $(OBJS) -o $@
+
+test_eventual: $(BINDIR)/test_step5_eventual
+	(cd .. && ./MP3/bin/test_step5_eventual)
+
 clean:
 	rm -rf $(BINDIR) bins $(LOGDIR) machine.*.log

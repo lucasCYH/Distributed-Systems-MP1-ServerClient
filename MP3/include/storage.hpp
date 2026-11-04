@@ -17,7 +17,7 @@ struct VersionTag {
     uint64_t timestamp{0};
     int process_id{0};
 
-    bool isOlder(const VersionTag &other) {
+    bool isNewer(const VersionTag &other) {
         if (timestamp != other.timestamp) return timestamp > other.timestamp;
         return process_id > other.process_id;
     }

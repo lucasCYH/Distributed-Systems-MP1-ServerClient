@@ -49,7 +49,9 @@ void KVServer::handle_client(int client_fd) {
         KVMessage response;
         std::string ts = get_timestamp_str();
 
+        
         if (req.type == MessageType::PUT_REQ) {
+            // put key into local storage
             std::cout << ts << ": received put " << req.key << std :: endl;
             bool isSusccess = storage.put(req.key, req.value, req.tag);
 
@@ -61,6 +63,7 @@ void KVServer::handle_client(int client_fd) {
             if (!send_message(client_fd, response)) break;
         }
         else if (req.type == MessageType::GET_REQ) {
+            // get value from local storage
             std::cout << ts << ": received get " << req.key << std::endl;
 
             GetResult res = storage.get(req.key);
@@ -81,6 +84,7 @@ void KVServer::handle_client(int client_fd) {
             if (! send_message(client_fd, response)) break;
         }
         else if (req.type == MessageType::GET_TAG_REQ) {
+            // get tag from storage (timestamp)
             GetResult res = storage.get(req.key);
             response.type = MessageType::GET_TAG_RESPONSE;
             response.key = req.key;

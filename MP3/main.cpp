@@ -193,8 +193,71 @@ int main(int argc, char **argv) {
         cout << "Usage: getfromreplica <VM_address> <key> <local_file_name>" << endl;
       }
     }
-    
-    
+    else if (command == "put") {
+      string key, local_file;
+      if (ss >> key >> local_file) {
+        ifstream ifs(local_file, ios::binary);
+        if (!ifs) {
+          cout << "Failed to open local file: " << local_file << endl;
+        }
+        else {
+          stringstream buffer;
+          buffer << ifs.rdbuf();
+          string value = buffer.str();
+          ifs.close();
+
+          // check size (related to instruction, the biggest support size is 1MiB(1048576 bytes))
+          if (value.size() > 1048576) {
+            cout << "Error: File size exceeds limit." << endl;
+          }
+          else {
+            uint64_t key_id = SHA1::hash64(key);
+            PutResult res = kvCoordinator.put(key, value);
+
+
+            if (res.success) {
+              cout << "PUT Status: OK" << endl;
+              cout << "Key ID: " << key_id << endl;
+              cout << "Acknowledged by " << res.written_vms.size() << " nodes:" << endl;
+
+              for (const auto &vm : res.written_vms) {
+                cout << "  - " << vm << endl;
+              }
+            }
+            else {
+              cout << "PUT Status: FAILED (" << res.error_msg << ")" << endl;
+            }
+          }
+        }
+      }
+    }
+    else if (command == "get") {
+      string key, local_file;
+      if (ss >> key >> local_file) {
+        CoordinageGetResult res = kvCoordinator.get(key);
+
+        if (! res.success) {
+          cout << "GET Status: FAILED (" << res.error_msg << ")" << endl;
+        }
+        else if (res.not_found) {
+          cout << "GET Status: NOT_FOUND" << endl;
+        }
+        else {
+          ofstream ofs(local_file, ios::binary);
+          if (!ofs) {
+            cout << "Failed to open local file to write: " << local_file << endl;
+          }
+          else {
+            ofs.write(res.value.data(), res.value.size());
+            ofs.close();
+
+            cout << "GET Status: OK" << endl;
+            cout << "Version Tag: <" << res.tag.timestamp << ", " << res.tag.process_id << ">" << endl;
+            cout << "Saved " << res.value.size() << " bytes to " << local_file << endl;
+          }
+        }
+      }
+    }
     else {
       cout << "Command Invalid: " << command << endl;
     }

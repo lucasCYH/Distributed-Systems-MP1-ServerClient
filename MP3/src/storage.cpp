@@ -35,8 +35,8 @@ bool Storage::put(const std::string &key, const std::string &value, VersionTag &
     // last write win
     auto it = bucket[idx].map.find(key);
     if (it != bucket[idx].map.end()) {
-        if (it->second.tag.isOlder(tag)) {
-            return false;
+        if (it->second.tag.isNewer(tag)) {
+            return true;
         }
     }
 
