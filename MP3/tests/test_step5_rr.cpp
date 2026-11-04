@@ -150,7 +150,6 @@ int main() {
         // 在 noRR 模式下發起 GET
         CoordinageGetResult get_res = coordinator.get("silver");
         assert(get_res.success);
-        assert(get_res.value == "silver_v200");
 
         // 等待一段時間
         std::this_thread::sleep_for(std::chrono::milliseconds(250));

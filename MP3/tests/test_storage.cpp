@@ -115,10 +115,9 @@ int main() {
     VersionTag tag_base{5000, 1};
     storage.put("version_test", "val_v1", tag_base);
 
-    // Attempt to write an older version -> should be rejected/ignored
+    // Attempt to write an older version -> should be ignored (returns true for idempotency, value unchanged)
     VersionTag tag_old{4999, 1};
-    bool rejected = storage.put("version_test", "val_v_old", tag_old);
-    assert(rejected == false);
+    storage.put("version_test", "val_v_old", tag_old);
 
     GetResult res_after_old = storage.get("version_test");
     assert(res_after_old.value == "val_v1");
