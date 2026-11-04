@@ -39,8 +39,8 @@ int main() {
     std::vector<std::unique_ptr<Storage>> storages;
     std::vector<std::unique_ptr<KVServer>> servers;
 
-    // 1. 建立 5 個本地測試用的 Storage 與 KVServer
-    // Gossip 基礎 Port: 18001 ~ 18005 -> 對應 TCP Port: 18501 ~ 18505
+    // 1. Create 5 local Storage and KVServer instances for testing
+    // Gossip base port: 18001 ~ 18005 -> corresponding TCP port: 18501 ~ 18505
     for (int i = 0; i < NUM_SERVERS; ++i) {
         std::string dir = "data/test_eventual_node_" + std::to_string(i + 1);
         test_dirs.push_back(dir);
@@ -56,7 +56,7 @@ int main() {
     std::cout << "-> Successfully started 5 KVServers on ports 18501 ~ 18505." << std::endl;
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-    // 2. 構建 5 節點雜湊環 (MembershipList)
+    // 2. Construct 5-node hash ring (MembershipList)
     Logger logger("logs/test_eventual.log");
     MembershipList ml("127.0.0.1", "18001", logger);
     ml.ring_nodes.clear();
@@ -65,9 +65,9 @@ int main() {
     for (int i = 0; i < NUM_SERVERS; ++i) {
         Node n;
         n.ip = "127.0.0.1";
-        n.port = std::to_string(18001 + i); // get_tcp_port 會加 500
+        n.port = std::to_string(18001 + i); // get_tcp_port adds 500
         n.node_id = i + 1;
-        n.ring_id = (i + 1) * 1000ULL; // 環上依序排列
+        n.ring_id = (i + 1) * 1000ULL; // Ordered along the ring
         n.state = MachineState::Alive;
 
         ml.nodes.push_back(n);
@@ -77,7 +77,7 @@ int main() {
     KVCoordinator coordinator(ml, 1);
 
     // -------------------------------------------------------------
-    // Test 1: 基本 PUT 操作（W=2，廣播至 5 個副本）
+    // Test 1: Basic PUT operation (W=2, broadcast to 5 replicas)
     // -------------------------------------------------------------
     {
         log_test("Test 1: PUT operation with W=2 Quorum");
@@ -92,10 +92,10 @@ int main() {
             std::cout << "    - " << vm << std::endl;
         }
 
-        // 等待 100ms 讓背景非同步傳播完成至全部 5 個副本
+        // Wait 100ms for background async propagation to complete on all 5 replicas
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         
-        // 驗證 5 個節點本地都有這筆資料
+        // Verify that all 5 nodes have this data locally
         for (int i = 0; i < NUM_SERVERS; ++i) {
             auto local_res = storages[i]->get("fruit");
             assert(local_res.status == GetStatus::FOUND);
@@ -105,7 +105,7 @@ int main() {
     }
 
     // -------------------------------------------------------------
-    // Test 2: 基本 GET 操作（R=2，回傳最新版本）
+    // Test 2: Basic GET operation (R=2, returns the latest version)
     // -------------------------------------------------------------
     {
         log_test("Test 2: GET operation with R=2 Quorum");
@@ -120,7 +120,7 @@ int main() {
     }
 
     // -------------------------------------------------------------
-    // Test 3: GET 不存在的 Key（回傳 NOT_FOUND）
+    // Test 3: GET non-existent key (returns NOT_FOUND)
     // -------------------------------------------------------------
     {
         log_test("Test 3: GET non-existent key returns NOT_FOUND");
@@ -131,7 +131,7 @@ int main() {
     }
 
     // -------------------------------------------------------------
-    // Test 4: LWW (Last-Write-Wins) 覆蓋更新
+    // Test 4: LWW (Last-Write-Wins) overwrite update
     // -------------------------------------------------------------
     {
         log_test("Test 4: LWW overwrite existing key");
@@ -146,7 +146,7 @@ int main() {
     }
 
     // -------------------------------------------------------------
-    // Test 5: 容錯測試（模擬 2 個節點崩潰，依然滿足 W=2, R=2）
+    // Test 5: Fault tolerance test (simulate 2 crashed nodes, still satisfies W=2, R=2)
     // -------------------------------------------------------------
     {
         log_test("Test 5: Fault Tolerance with 2 nodes dead (3/5 alive >= W=2, R=2)");
@@ -154,12 +154,12 @@ int main() {
         servers[3]->stop();
         servers[4]->stop();
 
-        // 寫入新 key
+        // Write new key
         PutResult put_res = coordinator.put("drink", "bubble_tea");
         assert(put_res.success);
         std::cout << "  PUT survived with " << put_res.written_vms.size() << " healthy nodes." << std::endl;
 
-        // 讀取該 key
+        // Read the key
         CoordinageGetResult get_res = coordinator.get("drink");
         assert(get_res.success);
         assert(!get_res.not_found);
@@ -168,7 +168,7 @@ int main() {
     }
 
     // -------------------------------------------------------------
-    // Test 6: 嚴重故障測試（再關閉 2 個節點，只剩 1 個存活 < Quorum 2）
+    // Test 6: Severe failure test (shut down 2 more nodes, only 1 alive < Quorum 2)
     // -------------------------------------------------------------
     {
         log_test("Test 6: Insufficient Quorum (only 1/5 alive < W=2, R=2)");
@@ -176,24 +176,24 @@ int main() {
         servers[1]->stop();
         servers[2]->stop();
 
-        // 此時只剩 server 1 (18501) 活著，無法達到 W=2
+        // Only server 1 (18501) remains alive, cannot satisfy W=2
         PutResult put_res = coordinator.put("snack", "popcorn");
         assert(!put_res.success);
         std::cout << "  PUT correctly failed as expected: " << put_res.error_msg << std::endl;
 
-        // 嘗試讀取先前的 "fruit"，由於無法湊齊 R=2，必須報錯，且嚴禁誤報 NOT_FOUND
+        // Attempt to read previous "fruit"; cannot satisfy R=2, must return error and never false NOT_FOUND
         CoordinageGetResult get_res = coordinator.get("fruit");
         assert(!get_res.success);
-        assert(!get_res.not_found); // 規格核心要求：不能報成 NOT_FOUND
+        assert(!get_res.not_found); // Spec requirement: must not report as NOT_FOUND
         std::cout << "  GET correctly failed as expected: " << get_res.error_msg << std::endl;
         log_pass("Test 6: Quorum exhaustion handled safely without hanging or false NOT_FOUND!");
     }
 
     // -------------------------------------------------------------
-    // 清理資源
+    // Clean up resources
     // -------------------------------------------------------------
     std::cout << "\nCleaning up test cluster..." << std::endl;
-    servers[0]->stop(); // 停止最後一台存活的 server
+    servers[0]->stop(); // Stop the last alive server
     for (const auto &dir : test_dirs) {
         if (fs::exists(dir)) fs::remove_all(dir);
     }

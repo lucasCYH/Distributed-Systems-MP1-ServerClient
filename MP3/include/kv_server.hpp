@@ -7,7 +7,7 @@
 
 class KVServer {
 public:
-    // port 建議為 gossip_port + 500
+    // Recommended port is gossip_port + 500
     KVServer(int port, Storage &storage);
     ~KVServer();
 

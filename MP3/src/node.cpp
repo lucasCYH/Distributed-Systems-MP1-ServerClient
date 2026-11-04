@@ -381,7 +381,7 @@ uint64_t MembershipList::hash(std::string key) {
 }
 
 int MembershipList::get_node_id_from_config(const std::string& ip, const std::string& port) {
-    static auto configs = read_all_machine_config(); // 只在第一次呼叫時讀檔
+    static auto configs = read_all_machine_config(); // Read config only on the first call
     for (const auto& cfg : configs) {
         if (cfg.ip == ip && cfg.port == port) {
             return cfg.id;

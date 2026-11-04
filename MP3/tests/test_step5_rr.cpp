@@ -38,7 +38,7 @@ int main() {
     std::vector<std::unique_ptr<Storage>> storages;
     std::vector<std::unique_ptr<KVServer>> servers;
 
-    // 1. 建立 5 個本地測試用的 Storage 與 KVServer
+    // 1. Create 5 local Storage and KVServer instances for testing
     for (int i = 0; i < NUM_SERVERS; ++i) {
         std::string dir = "data/test_rr_node_" + std::to_string(i + 1);
         test_dirs.push_back(dir);
@@ -54,7 +54,7 @@ int main() {
     std::cout << "-> Started 5 KVServers on ports 18601 ~ 18605." << std::endl;
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-    // 2. 構建 5 節點雜湊環 (MembershipList)
+    // 2. Construct 5-node hash ring (MembershipList)
     Logger logger("logs/test_rr.log");
     MembershipList ml("127.0.0.1", "18101", logger);
     ml.ring_nodes.clear();
@@ -63,7 +63,7 @@ int main() {
     for (int i = 0; i < NUM_SERVERS; ++i) {
         Node n;
         n.ip = "127.0.0.1";
-        n.port = std::to_string(18101 + i); // get_tcp_port 會加 500 -> 18601 ~ 18605
+        n.port = std::to_string(18101 + i); // get_tcp_port adds 500 -> 18601 ~ 18605
         n.node_id = i + 1;
         n.ring_id = (i + 1) * 1000ULL;
         n.state = MachineState::Alive;
@@ -75,7 +75,7 @@ int main() {
     KVCoordinator coordinator(ml, 1);
 
     // -------------------------------------------------------------
-    // Test 1: 人為製造不一致（1, 2 最早拿到最新版，3 拿到舊版，4, 5 完全沒有）
+    // Test 1: Artificially create inconsistency (1, 2 get latest version, 3 gets stale, 4, 5 have none)
     // -------------------------------------------------------------
     {
         log_test("Test 1: Inconsistency Setup (Node 1,2: latest v100, Node 3: stale v50, Node 4,5: NOT_FOUND)");
@@ -83,16 +83,16 @@ int main() {
         VersionTag tag_latest{100ULL, 1};
         VersionTag tag_stale{50ULL, 1};
 
-        // Node 1 & 2: 寫入最新版 "gold_v100"
+        // Node 1 & 2: Write latest version "gold_v100"
         storages[0]->put("treasure", "gold_v100", tag_latest);
         storages[1]->put("treasure", "gold_v100", tag_latest);
 
-        // Node 3: 寫入過期舊版 "copper_v50"
+        // Node 3: Write expired stale version "copper_v50"
         storages[2]->put("treasure", "copper_v50", tag_stale);
 
-        // Node 4 & 5: 完全不寫入 (保持 NOT_FOUND)
+        // Node 4 & 5: Do not write (keep NOT_FOUND)
 
-        // 驗證初始不一致狀態
+        // Verify initial inconsistent state
         assert(storages[0]->get("treasure").value == "gold_v100");
         assert(storages[1]->get("treasure").value == "gold_v100");
         assert(storages[2]->get("treasure").value == "copper_v50");
@@ -103,7 +103,7 @@ int main() {
     }
 
     // -------------------------------------------------------------
-    // Test 2: Eventual-RR 模式下觸發 GET，驗證 Client 回傳與背景自動修復
+    // Test 2: Trigger GET under Eventual-RR mode, verify Client return and background auto-repair
     // -------------------------------------------------------------
     {
         log_test("Test 2: Trigger GET under EVENTUAL_RR -> Verify background Read Repair");
@@ -115,10 +115,10 @@ int main() {
         std::cout << "  Client received immediate result: '" << get_res.value 
                   << "' (Tag: <" << get_res.tag.timestamp << ", " << get_res.tag.process_id << ">)" << std::endl;
 
-        // 等待背景 Read Repair 完成（等待 250ms）
+        // Wait for background Read Repair to complete (250ms)
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
 
-        // 驗證原本落後的 Node 3，以及原本沒有資料的 Node 4, 5 是否全部被修復成最新版！
+        // Verify that stale Node 3 and missing Nodes 4, 5 are all repaired to the latest version
         std::cout << "  Verifying replica states across all 5 nodes after Read Repair..." << std::endl;
         for (int i = 0; i < NUM_SERVERS; ++i) {
             auto res = storages[i]->get("treasure");
@@ -133,28 +133,28 @@ int main() {
     }
 
     // -------------------------------------------------------------
-    // Test 3: Eventual-noRR 模式下觸發 GET，驗證不會修復落後節點
+    // Test 3: Trigger GET under Eventual-noRR mode, verify no repair occurs
     // -------------------------------------------------------------
     {
         log_test("Test 3: Trigger GET under EVENTUAL_NO_RR -> Verify NO repair happens");
         coordinator.set_mode(ConsistencyMode::EVENTUAL_NO_RR);
 
-        // 再次製造不一致
+        // Create inconsistency again
         VersionTag tag_new{200ULL, 1};
         VersionTag tag_old{10ULL, 1};
         storages[0]->put("silver", "silver_v200", tag_new);
         storages[1]->put("silver", "silver_v200", tag_new);
         storages[2]->put("silver", "silver_v10", tag_old);
-        // Node 4, 5 為 NOT_FOUND
+        // Nodes 4, 5 are NOT_FOUND
 
-        // 在 noRR 模式下發起 GET
+        // Initiate GET under noRR mode
         CoordinageGetResult get_res = coordinator.get("silver");
         assert(get_res.success);
 
-        // 等待一段時間
+        // Wait for a period of time
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
 
-        // 驗證 Node 3 依然是舊版，Node 4, 5 依然沒有資料（不修復）
+        // Verify Node 3 remains stale, Nodes 4, 5 remain missing (no repair)
         assert(storages[2]->get("silver").value == "silver_v10");
         assert(storages[3]->get("silver").status == GetStatus::NOT_FOUND);
         assert(storages[4]->get("silver").status == GetStatus::NOT_FOUND);
@@ -162,7 +162,7 @@ int main() {
         log_pass("Test 3: Verified EVENTUAL_NO_RR correctly leaves replicas untouched!");
     }
 
-    // 清理資源
+    // Clean up resources
     std::cout << "\nCleaning up test cluster..." << std::endl;
     for (int i = 0; i < NUM_SERVERS; ++i) {
         servers[i]->stop();

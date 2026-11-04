@@ -28,7 +28,7 @@ def main():
         print(f"Error: Binary {bin_path} not found! Run make first.")
         sys.exit(1)
 
-    # 1. 建立測試檔案
+    # 1. Create test payload file
     test_input_file = "tmp_cli_test_input.txt"
     test_output_file = "tmp_cli_test_output.txt"
     test_content = "Distributed Systems MP3 CLI Test Payload 2026!"
@@ -40,10 +40,10 @@ def main():
     print(f"\n[STEP 1] Starting {num_nodes} nodes on localhost...")
 
     try:
-        # 啟動 5 台 VM（機器 1 ~ 5）
+        # Launch 5 VM nodes (Node 1 ~ 5)
         for node_id in range(1, num_nodes + 1):
             cmd = [bin_path, "-i", str(node_id), "-c", config_path]
-            # node 1 作為互動節點，開啟 stdin/stdout 管道
+            # Node 1 acts as interactive CLI node with pipes attached
             p = subprocess.Popen(
                 cmd,
                 stdin=subprocess.PIPE,
@@ -56,7 +56,7 @@ def main():
             time.sleep(0.1)
 
         print(f"-> All {num_nodes} node processes spawned.")
-        time.sleep(1.0) # 等待 Gossip 建立成員關係
+        time.sleep(1.0) # Wait for Gossip to establish membership
 
         node1 = processes[0]
 
