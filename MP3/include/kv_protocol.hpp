@@ -18,7 +18,9 @@ enum class MessageType : uint8_t {
     GET_TAG_REQ = 5,   
     GET_TAG_RESPONSE = 6,
     CLEAR_REQ = 7,    
-    CLEAR_RESPONSE = 8
+    CLEAR_RESPONSE = 8,
+    SET_MODE_REQ = 9,
+    SET_MODE_RESPONSE = 10
 };
 
 enum class ResponseStatus : uint8_t {

@@ -264,6 +264,93 @@ CoordinageGetResult KVCoordinator::get_from_replica(const std::string &vm_ip, in
 }
 
 CoordinageGetResult KVCoordinator::get(const std::string &key) {
+    if (current_mode == ConsistencyMode::STRONG) {
+        return get_strong(key);
+    }
+    else return get_eventual(key);
+}
+
+CoordinageGetResult KVCoordinator::get_strong(const std::string &key) {
+    auto replicas = member_list.get_replicas(key);
+    if (replicas.empty()) {
+        CoordinageGetResult res;
+        res.success = false;
+        res.error_msg = "No replicas found on ring.";
+        return res;
+    }
+
+
+
+    // get newest data from quorum
+    const int Q = 3;
+    int total_nodes = replicas.size();
+    auto get_ctx = std::make_shared<GetContext>();
+    KVMessage req;
+    req.type = MessageType::GET_REQ;
+    req.key = key;
+
+    for (const auto &node : replicas) {
+        std::thread(send_get_worker, get_ctx, node.ip, get_tcp_port(node.port), req).detach();
+    }
+
+    std::unique_lock<std::mutex> lock1(get_ctx->mtx);
+    get_ctx->cv.wait(lock1, [&]() {
+        return get_ctx->resp_count >= Q || get_ctx->resp_count + get_ctx->fail_count == total_nodes;
+    });
+
+    if (get_ctx->resp_count < Q) {
+        CoordinageGetResult res;
+        res.success = false;
+        res.not_found = false;
+        res.error_msg = "GET failed: Quorum Q=" + std::to_string(Q) + " not reached";
+        return res;
+    }
+
+    if (!get_ctx->has_found) {
+        CoordinageGetResult res;
+        res.success = true;
+        res.not_found = true;
+        return res;
+    }
+
+    std::string best_value = get_ctx->best_value;
+    VersionTag best_tag = get_ctx->best_tag;
+    lock1.unlock();
+
+    // write back to quorum
+    auto wb_ctx = std::make_shared<PutContext>();
+    KVMessage wb_req;
+    wb_req.type = MessageType::PUT_REQ;
+    wb_req.key = key;
+    wb_req.value = best_value;
+    wb_req.tag = best_tag;
+
+    for (const auto &node : replicas) {
+        std::thread(send_put_worker, wb_ctx, node.ip, get_tcp_port(node.port), wb_req).detach();
+    }
+
+    CoordinageGetResult res;
+    std::unique_lock<std::mutex> lock2(wb_ctx->mtx);
+    wb_ctx->cv.wait(lock2, [&]() {
+        return wb_ctx->ack_count >= Q || wb_ctx->ack_count + wb_ctx->fail_count == total_nodes;
+    });
+
+    if (wb_ctx->ack_count >= Q) {
+        res.success = true;
+        res.not_found = false;
+        res.value = best_value;
+        res.tag = best_tag;
+    }
+    else {
+        res.success = false;
+        res.not_found = false;
+        res.error_msg = "GET failed: insufficient ACKs";
+    }
+
+    return res;
+}
+
+CoordinageGetResult KVCoordinator::get_eventual(const std::string &key) {
     auto replicas = member_list.get_replicas(key);
     if (replicas.empty()) {
         CoordinageGetResult res;
@@ -323,6 +410,86 @@ CoordinageGetResult KVCoordinator::get(const std::string &key) {
 }
 
 PutResult KVCoordinator::put(const std::string &key, const std::string &value) {
+    if (current_mode == ConsistencyMode::STRONG) {
+        return put_strong(key, value);
+    }
+    else return put_eventual(key, value);
+}
+
+PutResult KVCoordinator::put_strong(const std::string &key, const std::string &value) {
+    auto replicas = member_list.get_replicas(key);
+    if (replicas.empty()) {
+        PutResult res;
+        res.success = false;
+        res.error_msg = "No replicas found on ring";
+        return res;
+    }
+
+    const int Q = 3;
+    int total_nodes = replicas.size();
+
+    // get newest tag from quorum
+    auto tag_ctx = std::make_shared<GetContext>();
+    KVMessage tag_req;
+    tag_req.type = MessageType::GET_TAG_REQ;
+    tag_req.key = key;
+    for (const auto &node : replicas) {
+        std::thread(send_get_worker, tag_ctx, node.ip, get_tcp_port(node.port), tag_req).detach();
+    }
+
+    std::unique_lock<std::mutex> lock(tag_ctx->mtx);
+    tag_ctx->cv.wait(lock, [&]() {
+        return tag_ctx->resp_count >= Q || (tag_ctx->resp_count + tag_ctx->fail_count == total_nodes);
+    });
+
+    if (tag_ctx->resp_count < Q) {
+        PutResult res;
+        res.success = false;
+        res.error_msg = "PUT failed: Quorum Q=" + std::to_string(Q) + " not reached";
+        return res;
+    }
+    lock.unlock();
+
+    
+    // generate new tag (ts_max+1), write into quorum
+    uint64_t ts_max = tag_ctx->has_found ? tag_ctx->best_tag.timestamp : 0;
+
+    VersionTag new_tag;
+    new_tag.timestamp = ts_max + 1;
+    new_tag.process_id = self_id;
+
+    auto put_ctx = std::make_shared<PutContext>();
+    KVMessage put_req;
+    put_req.type = MessageType::PUT_REQ;
+    put_req.key = key;
+    put_req.value = value;
+    put_req.tag = new_tag;
+
+    for (const auto &node : replicas) {
+        std::thread(send_put_worker, put_ctx, node.ip, get_tcp_port(node.port), put_req).detach();
+    }
+
+    // collect Q success acks
+    PutResult res;
+    std::unique_lock<std::mutex> lock2(put_ctx->mtx);
+    put_ctx->cv.wait(lock2, [&]() {
+        return put_ctx->ack_count >= Q || put_ctx->ack_count + put_ctx->fail_count == total_nodes;
+    });
+
+    if (put_ctx->ack_count < Q) {
+        res.success = false;
+        res.error_msg = "Strong PUT Phase 2 failed: insufficient ACKs (got " 
+                        + std::to_string(put_ctx->ack_count) + ", needed " + std::to_string(Q) + ")";
+    }
+    else {
+        res.success = true;
+        res.written_vms = put_ctx->written_vms;
+    }
+
+    return res;
+}
+
+PutResult KVCoordinator::put_eventual(const std::string &key, const std::string &value) {
     auto replicas = member_list.get_replicas(key);
     if (replicas.empty()) {
         PutResult res;

@@ -31,7 +31,11 @@ public:
     KVCoordinator(MembershipList &member_list, int self_id);
 
     PutResult put(const std::string &key, const std::string &value);
+    PutResult put_eventual(const std::string &key, const std::string &value);
+    PutResult put_strong(const std::string &key, const std::string &value);
     CoordinageGetResult get(const std::string &key);
+    CoordinageGetResult get_strong(const std::string &key);
+    CoordinageGetResult get_eventual(const std::string &key);
 
     CoordinageGetResult get_from_replica(const std::string &vm_ip, int tcp_port, const std::string &key);
 

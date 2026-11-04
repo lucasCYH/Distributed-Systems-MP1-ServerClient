@@ -3,6 +3,7 @@
 #include <string>
 #include <thread>
 #include <storage.hpp>
+#include <functional>
 
 class KVServer {
 public:
@@ -12,6 +13,9 @@ public:
 
     void start();
     void stop();
+    void set_mode_callback(std::function<void(const std::string&, bool)> cb) {
+        on_set_mode = cb;
+    }
 
 private:
     int port;
@@ -23,4 +27,5 @@ private:
     void listen_loop();
     void handle_client(int client_fd);
     static std::string get_timestamp_str();
+    std::function<void(const std::string&, bool)> on_set_mode;
 };

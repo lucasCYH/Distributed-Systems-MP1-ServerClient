@@ -43,6 +43,183 @@ static string parse_args(int argc, char **argv, Options &opt) {
   return "";
 }
 
+// CLI Command Handlers (Refactored for Readability)
+
+static void handle_getfromreplica(stringstream &ss, GossipEngine &gossipengine, KVCoordinator &kvCoordinator) {
+  string vm_addr, key, local_file;
+  if (ss >> vm_addr >> key >> local_file) {
+    string ip = vm_addr;
+    int target_tcp_port = 0;
+    size_t colon_pos = vm_addr.find(":");
+    if (colon_pos != string::npos) {
+      ip = vm_addr.substr(0, colon_pos);
+      target_tcp_port = stoi(vm_addr.substr(colon_pos + 1));
+    } else {
+      for (const auto &n : gossipengine.member_list.nodes) {
+        if (n.ip == ip) {
+          target_tcp_port = stoi(n.port) + 500;
+          break;
+        }
+      }
+    }
+
+    if (target_tcp_port == 0) {
+      cout << "Could not resolve port for VM: " << vm_addr << endl;
+    } else {
+      CoordinageGetResult res = kvCoordinator.get_from_replica(ip, target_tcp_port, key);
+
+      if (!res.success) {
+        cout << "getfromreplica failed: " << res.error_msg << endl;
+      } else if (res.not_found) {
+        cout << "Key '" << key << "' NOT FOUND on " << vm_addr << endl;
+      } else {
+        ofstream ofs(local_file, ios::binary);
+        if (!ofs) {
+          cout << "Failed to open local file: " << local_file << endl;
+        } else {
+          ofs.write(res.value.data(), res.value.size());
+          ofs.close();
+          cout << "Successfully retrieved " << key << " (" << res.value.size() 
+               << " bytes, tag <" << res.tag.timestamp << ", " << res.tag.process_id << ">) to " << local_file << endl;
+        }
+      }
+    }
+  } else {
+    cout << "Usage: getfromreplica <VM_address> <key> <local_file_name>" << endl;
+  }
+}
+
+static void handle_put(stringstream &ss, KVCoordinator &kvCoordinator) {
+  string key, local_file;
+  if (ss >> key >> local_file) {
+    ifstream ifs(local_file, ios::binary);
+    if (!ifs) {
+      cout << "Failed to open local file: " << local_file << endl;
+    } else {
+      stringstream buffer;
+      buffer << ifs.rdbuf();
+      string value = buffer.str();
+      ifs.close();
+
+      // check size (related to instruction, the biggest support size is 1MiB(1048576 bytes))
+      if (value.size() > 1048576) {
+        cout << "Error: File size exceeds limit." << endl;
+      } else {
+        uint64_t key_id = SHA1::hash64(key);
+        PutResult res = kvCoordinator.put(key, value);
+
+        if (res.success) {
+          cout << "PUT Status: OK" << endl;
+          cout << "Key ID: " << key_id << endl;
+          cout << "Acknowledged by " << res.written_vms.size() << " nodes:" << endl;
+
+          for (const auto &vm : res.written_vms) {
+            cout << "  - " << vm << endl;
+          }
+        } else {
+          cout << "PUT Status: FAILED (" << res.error_msg << ")" << endl;
+        }
+      }
+    }
+  } else {
+    cout << "Usage: put <key> <localfilename>" << endl;
+  }
+}
+
+static void handle_get(stringstream &ss, KVCoordinator &kvCoordinator) {
+  string key, local_file;
+  if (ss >> key >> local_file) {
+    CoordinageGetResult res = kvCoordinator.get(key);
+
+    if (!res.success) {
+      cout << "GET Status: FAILED (" << res.error_msg << ")" << endl;
+    } else if (res.not_found) {
+      cout << "GET Status: NOT_FOUND" << endl;
+    } else {
+      ofstream ofs(local_file, ios::binary);
+      if (!ofs) {
+        cout << "Failed to open local file to write: " << local_file << endl;
+      } else {
+        ofs.write(res.value.data(), res.value.size());
+        ofs.close();
+
+        cout << "GET Status: OK" << endl;
+        cout << "Version Tag: <" << res.tag.timestamp << ", " << res.tag.process_id << ">" << endl;
+        cout << "Saved " << res.value.size() << " bytes to " << local_file << endl;
+      }
+    }
+  } else {
+    cout << "Usage: get <key> <localfilename>" << endl;
+  }
+}
+
+static void handle_consistency_mode(stringstream &ss, Storage &storage, GossipEngine &gossipengine,
+                                    KVCoordinator &kvCoordinator, const machine_config &cfg) {
+  string new_mode_str;
+  if (ss >> new_mode_str) {
+    if (new_mode_str != "strong" && new_mode_str != "eventual-noRR" && new_mode_str != "eventual-RR") {
+      cout << "Usage: consistency_mode {strong, eventual-noRR, eventual-RR}" << endl;
+    } else {
+      ConsistencyMode old_mode = kvCoordinator.get_mode();
+      ConsistencyMode new_mode;
+      if (new_mode_str == "strong") new_mode = ConsistencyMode::STRONG;
+      else if (new_mode_str == "eventual-noRR") new_mode = ConsistencyMode::EVENTUAL_NO_RR;
+      else new_mode = ConsistencyMode::EVENTUAL_RR;
+
+      bool need_clear = (old_mode == ConsistencyMode::STRONG && new_mode != ConsistencyMode::STRONG) ||
+                        (old_mode != ConsistencyMode::STRONG && new_mode == ConsistencyMode::STRONG);
+
+      if (need_clear) {
+        storage.clear_all();
+      }
+      kvCoordinator.set_mode(new_mode);
+
+      KVMessage broadcast_req;
+      broadcast_req.type = MessageType::SET_MODE_REQ;
+      broadcast_req.key = new_mode_str;
+      broadcast_req.value = need_clear ? "clear" : "keep";
+
+      vector<string> success_vms;
+      vector<string> failed_vms;
+
+      for (const auto &node : gossipengine.member_list.nodes) {
+        int target_tcp_port = stoi(node.port) + 500;
+        if (node.ip == cfg.ip && node.port == cfg.port) {
+          success_vms.push_back(node.ip + ":" + to_string(target_tcp_port) + " (self)");
+          continue;
+        }
+
+        KVMessage resp;
+        // broadcast to other machine on ring
+        bool ok = KVCoordinator::call_rpc(node.ip, target_tcp_port, broadcast_req, resp, 1000);
+        if (ok && resp.status == ResponseStatus::OK) {
+          success_vms.push_back(node.ip + ":" + to_string(target_tcp_port));
+        } else {
+          failed_vms.push_back(node.ip + ":" + to_string(target_tcp_port));
+        }
+      }
+
+      // output success message
+      cout << "Consistency mode switched to: " << new_mode_str << endl;
+      if (need_clear) {
+        cout << "Note: Data and version metadata cleared across cluster (Strong <-> Eventual transition)." << endl;
+      }
+      cout << "Synchronized nodes (" << success_vms.size() << "/" << gossipengine.member_list.nodes.size() << "):" << endl;
+      for (const auto &vm : success_vms) {
+        cout << "  - " << vm << endl;
+      }
+      if (!failed_vms.empty()) {
+        cout << "Unreachable nodes (" << failed_vms.size() << "):" << endl;
+        for (const auto &vm : failed_vms) {
+          cout << "  - " << vm << " (FAILED/TIMEOUT)" << endl;
+        }
+      }
+    }
+  } else {
+    cout << "Usage: consistency_mode {strong, eventual-noRR, eventual-RR}" << endl;
+  }
+}
+
 int main(int argc, char **argv) {
   std::signal(SIGPIPE, SIG_IGN);
 
@@ -51,7 +228,7 @@ int main(int argc, char **argv) {
   Options opt;
   string err = parse_args(argc, argv, opt);
 
-  // Machine 1 is the introducer.
+  // Machine 1 is the introducer
   machine_config cfg;
   int port;
   try {
@@ -78,6 +255,18 @@ int main(int argc, char **argv) {
 
   KVCoordinator kvCoordinator(gossipengine.member_list, cfg.id);
 
+  kvServer.set_mode_callback([&](const string &new_mode_str, bool need_clear) {
+    (void)need_clear;
+    if (new_mode_str == "strong") {
+      kvCoordinator.set_mode(ConsistencyMode::STRONG);
+    }
+    else if (new_mode_str == "eventual-noRR") {
+      kvCoordinator.set_mode(ConsistencyMode::EVENTUAL_NO_RR);
+    }
+    else if (new_mode_str == "eventual-RR") {
+      kvCoordinator.set_mode(ConsistencyMode::EVENTUAL_RR);
+    }
+  });
 
   string line;
 
@@ -151,112 +340,13 @@ int main(int argc, char **argv) {
 
       cout << endl;
     } else if (command == "getfromreplica") {
-      string vm_addr, key, local_file;
-      if (ss >> vm_addr >> key >> local_file) {
-        string ip = vm_addr;
-        int target_tcp_port = 0;
-        size_t colon_pos = vm_addr.find(":");
-        if (colon_pos != string::npos) {
-          ip = vm_addr.substr(0, colon_pos);
-          target_tcp_port = stoi(vm_addr.substr(colon_pos+1));
-        } else {
-          for (const auto &n : gossipengine.member_list.nodes) {
-            if (n.ip == ip) {
-              target_tcp_port = stoi(n.port) + 500;
-              break;
-            }
-          }
-        }
-
-        if (target_tcp_port == 0) {
-          cout << "Could not resolve port for VM: " << vm_addr << endl;
-        } else {
-          CoordinageGetResult res = kvCoordinator.get_from_replica(ip, target_tcp_port, key);
-
-          if (!res.success) {
-            cout << "getfromreplica failed: " << res.error_msg << endl;
-          } else if (res.not_found) {
-            cout << "Key '" << key << "' NOT FOUND on " << vm_addr << endl;
-          } else {
-            ofstream ofs(local_file, ios::binary);
-            if (! ofs) {
-              cout << "Failed to open local file: " << local_file << endl;
-            } else {
-              ofs.write(res.value.data(), res.value.size());
-              ofs.close();
-              cout << "Successfully retrieved " << key << " (" << res.value.size() 
-                   << " bytes, tag <" << res.tag.timestamp << ", " << res.tag.process_id << ">) to " << local_file << endl;
-            }
-          }
-        }
-      } else {
-        cout << "Usage: getfromreplica <VM_address> <key> <local_file_name>" << endl;
-      }
-    }
-    else if (command == "put") {
-      string key, local_file;
-      if (ss >> key >> local_file) {
-        ifstream ifs(local_file, ios::binary);
-        if (!ifs) {
-          cout << "Failed to open local file: " << local_file << endl;
-        }
-        else {
-          stringstream buffer;
-          buffer << ifs.rdbuf();
-          string value = buffer.str();
-          ifs.close();
-
-          // check size (related to instruction, the biggest support size is 1MiB(1048576 bytes))
-          if (value.size() > 1048576) {
-            cout << "Error: File size exceeds limit." << endl;
-          }
-          else {
-            uint64_t key_id = SHA1::hash64(key);
-            PutResult res = kvCoordinator.put(key, value);
-
-
-            if (res.success) {
-              cout << "PUT Status: OK" << endl;
-              cout << "Key ID: " << key_id << endl;
-              cout << "Acknowledged by " << res.written_vms.size() << " nodes:" << endl;
-
-              for (const auto &vm : res.written_vms) {
-                cout << "  - " << vm << endl;
-              }
-            }
-            else {
-              cout << "PUT Status: FAILED (" << res.error_msg << ")" << endl;
-            }
-          }
-        }
-      }
-    }
-    else if (command == "get") {
-      string key, local_file;
-      if (ss >> key >> local_file) {
-        CoordinageGetResult res = kvCoordinator.get(key);
-
-        if (! res.success) {
-          cout << "GET Status: FAILED (" << res.error_msg << ")" << endl;
-        }
-        else if (res.not_found) {
-          cout << "GET Status: NOT_FOUND" << endl;
-        }
-        else {
-          ofstream ofs(local_file, ios::binary);
-          if (!ofs) {
-            cout << "Failed to open local file to write: " << local_file << endl;
-          }
-          else {
-            ofs.write(res.value.data(), res.value.size());
-            ofs.close();
-
-            cout << "GET Status: OK" << endl;
-            cout << "Version Tag: <" << res.tag.timestamp << ", " << res.tag.process_id << ">" << endl;
-            cout << "Saved " << res.value.size() << " bytes to " << local_file << endl;
-          }
-        }
-      }
+      handle_getfromreplica(ss, gossipengine, kvCoordinator);
+    } else if (command == "put") {
+      handle_put(ss, kvCoordinator);
+    } else if (command == "get") {
+      handle_get(ss, kvCoordinator);
+    } else if (command == "consistency_mode") {
+      handle_consistency_mode(ss, storage, gossipengine, kvCoordinator, cfg);
     }
     else {
       cout << "Command Invalid: " << command << endl;

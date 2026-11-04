@@ -98,6 +98,19 @@ void KVServer::handle_client(int client_fd) {
             response.status = ResponseStatus::OK;
             if (! send_message(client_fd, response)) break;
         }
+        else if (req.type == MessageType::SET_MODE_REQ) {
+            bool need_clear = (req.value == "clear");
+            if (need_clear) {
+                storage.clear_all();
+            }
+            if (on_set_mode) {
+                on_set_mode(req.key, need_clear);
+            }
+
+            response.type = MessageType::SET_MODE_RESPONSE;
+            response.status = ResponseStatus::OK;
+            if (!send_message(client_fd, response)) break;
+        }
     }
 
     close(client_fd);
