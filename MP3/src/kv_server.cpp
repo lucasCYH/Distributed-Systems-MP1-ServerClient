@@ -10,7 +10,8 @@
 #include <sstream>        
 #include <cstring>
 
-KVServer::KVServer(int port, Storage &storage) : port(port), storage(storage) {}
+KVServer::KVServer(int port, Storage &storage, Logger *logger)
+    : port(port), storage(storage), logger(logger) {}
 
 KVServer::~KVServer() {
     stop();
@@ -53,9 +54,12 @@ void KVServer::handle_client(int client_fd) {
         if (req.type == MessageType::PUT_REQ) {
             // put key into local storage
             std::cout << ts << ": received put " << req.key << std :: endl;
+            if (logger) logger->info("received put " + req.key);
+
             bool isSusccess = storage.put(req.key, req.value, req.tag);
 
             std::cout << get_timestamp_str() << ": responded put " << req.key << std::endl;
+            if (logger) logger->info("responded put " + req.key + (isSusccess ? " status=OK" : " status=ERROR"));
 
             response.type = MessageType::PUT_RESPONSE;
             response.status = isSusccess ? ResponseStatus::OK : ResponseStatus::ERROR;
@@ -65,10 +69,12 @@ void KVServer::handle_client(int client_fd) {
         else if (req.type == MessageType::GET_REQ) {
             // get value from local storage
             std::cout << ts << ": received get " << req.key << std::endl;
+            if (logger) logger->info("received get " + req.key);
 
             GetResult res = storage.get(req.key);
 
             std::cout << get_timestamp_str() << ": responded get " << req.key << std::endl;
+            if (logger) logger->info("responded get " + req.key + (res.status == GetStatus::FOUND ? " status=OK" : " status=NOT_FOUND"));
 
             response.type = MessageType::GET_RESPONSE;
             response.key = req.key;
@@ -85,20 +91,25 @@ void KVServer::handle_client(int client_fd) {
         }
         else if (req.type == MessageType::GET_TAG_REQ) {
             // get tag from storage (timestamp)
+            if (logger) logger->info("received get_tag " + req.key);
             GetResult res = storage.get(req.key);
             response.type = MessageType::GET_TAG_RESPONSE;
             response.key = req.key;
             response.status = (res.status == GetStatus::FOUND) ? ResponseStatus::OK : ResponseStatus::NOT_FOUND;
             response.tag = res.tag;
+            if (logger) logger->info("responded get_tag " + req.key);
             if (! send_message(client_fd, response)) break;
         }
         else if (req.type == MessageType::CLEAR_REQ) {
+            if (logger) logger->info("received clear_all");
             storage.clear_all();
             response.type = MessageType::CLEAR_RESPONSE;
             response.status = ResponseStatus::OK;
+            if (logger) logger->info("responded clear_all status=OK");
             if (! send_message(client_fd, response)) break;
         }
         else if (req.type == MessageType::SET_MODE_REQ) {
+            if (logger) logger->info("received set_mode " + req.key + " " + req.value);
             bool need_clear = (req.value == "clear");
             if (need_clear) {
                 storage.clear_all();
@@ -109,6 +120,21 @@ void KVServer::handle_client(int client_fd) {
 
             response.type = MessageType::SET_MODE_RESPONSE;
             response.status = ResponseStatus::OK;
+            if (logger) logger->info("responded set_mode " + req.key + " status=OK");
+            if (!send_message(client_fd, response)) break;
+        }
+        else if (req.type == MessageType::MULTIPUT_TRIGGER_REQ) {
+            if (logger) logger->info("received multiput_trigger for key " + req.key);
+
+            bool ok = false;
+            if (on_multiput) {
+                ok = on_multiput(req.key, req.value);
+            }
+
+            response.type = MessageType::MULTIPUT_TRIGGER_RESPONSE;
+            response.status = ok ? ResponseStatus::OK : ResponseStatus::ERROR;
+            response.key = req.key;
+            if (logger) logger->info("responded multiput_trigger for key " + req.key + (ok ? "status=OK" : "status=ERROR"));
             if (!send_message(client_fd, response)) break;
         }
     }

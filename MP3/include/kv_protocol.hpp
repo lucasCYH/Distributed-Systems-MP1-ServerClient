@@ -20,7 +20,9 @@ enum class MessageType : uint8_t {
     CLEAR_REQ = 7,    
     CLEAR_RESPONSE = 8,
     SET_MODE_REQ = 9,
-    SET_MODE_RESPONSE = 10
+    SET_MODE_RESPONSE = 10,
+    MULTIPUT_TRIGGER_REQ = 11,
+    MULTIPUT_TRIGGER_RESPONSE = 12
 };
 
 enum class ResponseStatus : uint8_t {
@@ -32,7 +34,7 @@ enum class ResponseStatus : uint8_t {
 struct KVMessage {
     MessageType type{MessageType::GET_REQ};
     ResponseStatus status{ResponseStatus::OK};
-    VersionTag tag;       
+    VersionTag tag;
     std::string key;
     std::string value;    
 };

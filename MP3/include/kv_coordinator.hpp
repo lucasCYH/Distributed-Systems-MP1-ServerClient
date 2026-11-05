@@ -47,7 +47,7 @@ public:
 private:
     MembershipList &member_list;
     int self_id;
-    std::atomic<ConsistencyMode> current_mode{ConsistencyMode::EVENTUAL_NO_RR};
+    std::atomic<ConsistencyMode> current_mode{ConsistencyMode::STRONG};
 
     static int get_tcp_port(const std::string &gossip_port);
 

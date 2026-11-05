@@ -15,7 +15,7 @@ class Logger {
 public:
   explicit Logger(const std::string &path) {
     make_parent_dirs(path);
-    out_.open(path, std::ios::trunc);
+    out_.open(path, std::ios::app);
     if (!out_.is_open())
       throw std::runtime_error("cannot open log file: " + path);
   }

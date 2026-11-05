@@ -10,6 +10,8 @@
 #include <kv_server.hpp>
 #include <sstream>
 #include <string>
+#include <future>
+#include <random>
 #include <SHA1.hpp>
 
 using namespace std;
@@ -89,7 +91,7 @@ static void handle_getfromreplica(stringstream &ss, GossipEngine &gossipengine, 
   }
 }
 
-static void handle_put(stringstream &ss, KVCoordinator &kvCoordinator) {
+static void handle_put(stringstream &ss, KVCoordinator &kvCoordinator, Logger &logger) {
   string key, local_file;
   if (ss >> key >> local_file) {
     ifstream ifs(local_file, ios::binary);
@@ -106,9 +108,11 @@ static void handle_put(stringstream &ss, KVCoordinator &kvCoordinator) {
         cout << "Error: File size exceeds limit." << endl;
       } else {
         uint64_t key_id = SHA1::hash64(key);
+        logger.info("CLI put initiate key=" + key + " key_id=" + to_string(key_id));
         PutResult res = kvCoordinator.put(key, value);
 
         if (res.success) {
+          logger.info("CLI put OK key=" + key + " acks=" + to_string(res.written_vms.size()));
           cout << "PUT Status: OK" << endl;
           cout << "Key ID: " << key_id << endl;
           cout << "Acknowledged by " << res.written_vms.size() << " nodes:" << endl;
@@ -117,6 +121,7 @@ static void handle_put(stringstream &ss, KVCoordinator &kvCoordinator) {
             cout << "  - " << vm << endl;
           }
         } else {
+          logger.error("CLI put FAILED key=" + key + " err=" + res.error_msg);
           cout << "PUT Status: FAILED (" << res.error_msg << ")" << endl;
         }
       }
@@ -126,14 +131,17 @@ static void handle_put(stringstream &ss, KVCoordinator &kvCoordinator) {
   }
 }
 
-static void handle_get(stringstream &ss, KVCoordinator &kvCoordinator) {
+static void handle_get(stringstream &ss, KVCoordinator &kvCoordinator, Logger &logger) {
   string key, local_file;
   if (ss >> key >> local_file) {
+    logger.info("CLI get initiate key=" + key);
     CoordinageGetResult res = kvCoordinator.get(key);
 
     if (!res.success) {
+      logger.error("CLI get FAILED key=" + key + " err=" + res.error_msg);
       cout << "GET Status: FAILED (" << res.error_msg << ")" << endl;
     } else if (res.not_found) {
+      logger.info("CLI get NOT_FOUND key=" + key);
       cout << "GET Status: NOT_FOUND" << endl;
     } else {
       ofstream ofs(local_file, ios::binary);
@@ -143,6 +151,7 @@ static void handle_get(stringstream &ss, KVCoordinator &kvCoordinator) {
         ofs.write(res.value.data(), res.value.size());
         ofs.close();
 
+        logger.info("CLI get OK key=" + key + " tag=<" + to_string(res.tag.timestamp) + "," + to_string(res.tag.process_id) + "> bytes=" + to_string(res.value.size()));
         cout << "GET Status: OK" << endl;
         cout << "Version Tag: <" << res.tag.timestamp << ", " << res.tag.process_id << ">" << endl;
         cout << "Saved " << res.value.size() << " bytes to " << local_file << endl;
@@ -154,7 +163,7 @@ static void handle_get(stringstream &ss, KVCoordinator &kvCoordinator) {
 }
 
 static void handle_consistency_mode(stringstream &ss, Storage &storage, GossipEngine &gossipengine,
-                                    KVCoordinator &kvCoordinator, const machine_config &cfg) {
+                                    KVCoordinator &kvCoordinator, const machine_config &cfg, Logger &logger) {
   string new_mode_str;
   if (ss >> new_mode_str) {
     if (new_mode_str != "strong" && new_mode_str != "eventual-noRR" && new_mode_str != "eventual-RR") {
@@ -199,6 +208,7 @@ static void handle_consistency_mode(stringstream &ss, Storage &storage, GossipEn
         }
       }
 
+      logger.info("consistency_mode switched to: " + new_mode_str);
       // output success message
       cout << "Consistency mode switched to: " << new_mode_str << endl;
       if (need_clear) {
@@ -220,10 +230,117 @@ static void handle_consistency_mode(stringstream &ss, Storage &storage, GossipEn
   }
 }
 
+static bool resolve_vm_target(const string &token, GossipEngine &gossipengine, string &out_ip, int &out_port) {
+  // input with vm[1-10]
+  string cleaned = token;
+  if (cleaned.rfind("VM", 0) == 0 || cleaned.rfind("vm", 0) == 0) {
+    cleaned = cleaned.substr(2);
+  }
+  bool is_num = !cleaned.empty() && all_of(cleaned.begin(), cleaned.end(), ::isdigit);
+  if (is_num) {
+    int target_id = stoi(cleaned);
+    for (const auto &n : gossipengine.member_list.nodes) {
+      // second condition is for local testing
+      if (n.node_id == target_id || stoi(n.port) == 19080 + target_id) {
+        out_ip = n.ip;
+        out_port = stoi(n.port) + 500;
+        return true;
+      }
+    }
+  }
+
+  // input with ip address with port
+  size_t colon = token.find(":");
+  if (colon != string::npos) {
+    out_ip = token.substr(0, colon);
+    int p = stoi(token.substr(colon + 1));
+    out_port = (p < 15000) ? (p + 500) : p;
+    return true;
+  }
+
+  // input with pure ip address
+  for (const auto &n : gossipengine.member_list.nodes) {
+    if (n.ip == token) {
+      out_ip = n.ip;
+      out_port = stoi(n.port) + 500;
+      return true;
+    }
+  }
+  return false;
+}
+
+static void put_to_vm(string vm_name, string key, GossipEngine &gossipengine,
+                         KVCoordinator &kvCoordinator, const machine_config &cfg) {
+    string target_ip;
+    int target_tcp_port = 0;
+    if (!resolve_vm_target(vm_name, gossipengine, target_ip, target_tcp_port)) {
+        cout << "  - VM [" << vm_name << "]: FAILED (Cannot resolve address)" << endl;
+        return;
+    }
+    
+    string payload = "Payload from Client [" + vm_name + "] Salt=" + to_string(rand() % 100000);
+    
+    // if target is itself, call local coordinator
+    int self_tcp_port = stoi(cfg.port) + 500;
+    if (target_ip == cfg.ip && target_tcp_port == self_tcp_port) {
+        PutResult pr = kvCoordinator.put(key, payload);
+        cout << "  - VM [" << vm_name << "]: " << (pr.success ? "OK (Self PUT)" : "FAILED") << endl;
+        return;
+    }
+    
+    // if target is other vm, send RPC to that VM
+    KVMessage req;
+    req.type = MessageType::MULTIPUT_TRIGGER_REQ;
+    req.key = key;
+    req.value = payload;
+    // get response from target VM
+    KVMessage resp;
+    bool ok = KVCoordinator::call_rpc(target_ip, target_tcp_port, req, resp, 4000);
+    if (ok && resp.status == ResponseStatus::OK) {
+        cout << "  - VM [" << vm_name << "]: OK (Remote PUT completed)" << endl;
+    } else {
+        cout << "  - VM [" << vm_name << "]: FAILED / Timeout" << endl;
+    }
+}
+
+static void handle_multiput(stringstream &ss, GossipEngine &gossipengine, KVCoordinator &kvCoordinator, const machine_config &cfg, Logger &logger) {
+  string key;
+  if (!(ss >> key)) {
+    cout << "Usage: multiput <key> <VM1> <VM2> ..." << endl;
+    return;
+  }
+
+  vector<string> vms;
+  string token;
+  while(ss >> token) {
+    vms.push_back(token);
+  }
+
+  if (vms.empty()) {
+    cout << "Please input at least one target VM." << endl;
+    return;
+  }
+
+  cout << ">>> Launching concurrent PUTs on key '" << key << "' from " << vms.size() << " client VMs..." << endl;
+  logger.info("CLI multiput initiate key=" + key + " clients=" + to_string(vms.size()));
+
+  vector<thread> threads;
+  for (const string &vm : vms) {
+    threads.emplace_back(put_to_vm, vm, key, ref(gossipengine), ref(kvCoordinator), ref(cfg));
+  }
+
+  for (auto &t : threads) {
+    if (t.joinable()) {
+      t.join();
+    }
+  }
+
+  cout << "Finished all multiput operations.\n" << endl;
+  logger.info("CLI multiput finished on key=" + key);
+}
+
 int main(int argc, char **argv) {
   std::signal(SIGPIPE, SIG_IGN);
-
-  Logger logger("logs/main.log");
 
   Options opt;
   string err = parse_args(argc, argv, opt);
@@ -238,9 +355,11 @@ int main(int argc, char **argv) {
     cfg = read_machine_config(opt.machine_id, opt.config_path);
     port = stoi(cfg.port);
   } catch (const exception &e) {
-    logger.error(string("setup failed: ") + e.what());
+    cerr << "setup failed: " << e.what() << endl;
     return 1;
   }
+
+  Logger logger("logs/machine." + to_string(cfg.id) + ".log");
 
   GossipEngine gossipengine(cfg.ip, port, cfg.id);
   gossipengine.start();
@@ -249,7 +368,7 @@ int main(int argc, char **argv) {
   Storage storage(dir);
   storage.recover();
 
-  KVServer kvServer(port + 500, storage);
+  KVServer kvServer(port + 500, storage, &logger);
 
   kvServer.start();
 
@@ -266,6 +385,11 @@ int main(int argc, char **argv) {
     else if (new_mode_str == "eventual-RR") {
       kvCoordinator.set_mode(ConsistencyMode::EVENTUAL_RR);
     }
+  });
+
+  kvServer.set_mode_multiput([&](const string &k, const string &v) -> bool {
+    PutResult res = kvCoordinator.put(k, v);
+    return res.success;
   });
 
   string line;
@@ -342,11 +466,13 @@ int main(int argc, char **argv) {
     } else if (command == "getfromreplica") {
       handle_getfromreplica(ss, gossipengine, kvCoordinator);
     } else if (command == "put") {
-      handle_put(ss, kvCoordinator);
+      handle_put(ss, kvCoordinator, logger);
     } else if (command == "get") {
-      handle_get(ss, kvCoordinator);
+      handle_get(ss, kvCoordinator, logger);
     } else if (command == "consistency_mode") {
-      handle_consistency_mode(ss, storage, gossipengine, kvCoordinator, cfg);
+      handle_consistency_mode(ss, storage, gossipengine, kvCoordinator, cfg, logger);
+    } else if (command == "multiput") {
+      handle_multiput(ss, gossipengine, kvCoordinator, cfg, logger);
     }
     else {
       cout << "Command Invalid: " << command << endl;

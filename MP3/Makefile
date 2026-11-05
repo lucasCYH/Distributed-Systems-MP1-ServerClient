@@ -65,6 +65,9 @@ $(BINDIR)/test_step5_strong: tests/test_step5_strong.cpp $(OBJS) | $(BINDIR)
 test_cli: $(BINDIR)/mp2
 	python3 tests/test_main_cli.py
 
+test_demo: $(BINDIR)/mp2
+	python3 tests/test_demo_flow.py
+
 test_strong: $(BINDIR)/test_step5_strong
 	(cd .. && ./MP3/bin/test_step5_strong)
 
