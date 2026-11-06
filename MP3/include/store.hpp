@@ -9,6 +9,7 @@ class LocalStorage {
 public:
     LocalStorage(const std::string& dir);
     bool Write(const std::string& k, const std::string& v, const Tag& tag);
+    std::vector<std::string> ListKeys();
     std::optional<std::pair<Tag, std::string>> Find(const std::string& k);
     void Restore();
     ~LocalStorage();

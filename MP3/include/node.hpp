@@ -80,10 +80,10 @@ public:
   // skipped.
   std::vector<Node> decode(std::string &s);
   int get_node_id_from_config(const std::string& ip, const std::string& port);
+  static uint64_t hash(std::string ip);
 
 private:
   // Heartbeat, recvMessage and main all use this same resource.
   mutable std::mutex mu_;
   Logger &logger; // owned by GossipEngine
-  uint64_t hash(std::string ip);
 };

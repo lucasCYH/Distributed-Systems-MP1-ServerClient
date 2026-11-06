@@ -18,6 +18,16 @@ LocalStorage::~LocalStorage() {
     if (fd >= 0) close(fd);
 }
 
+std::vector<std::string> LocalStorage::ListKeys() {
+    std::lock_guard<std::mutex> g(mx);
+    std::vector<std::string> out;
+    for (auto [k,_]: store) {
+        out.push_back(k);
+    }
+    
+    return out;
+}
+
 bool LocalStorage::Write(const std::string& k, const std::string& v, const Tag& tag) {
     std::lock_guard<std::mutex> g(mx);
 

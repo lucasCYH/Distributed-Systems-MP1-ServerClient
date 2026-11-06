@@ -11,9 +11,6 @@ public:
     //  Connection::Serve(HandleResponse: [class Request | class Response])
     // gossip up
     void cli();
-    // call resolve_config and pass down the functions
-    
-    void resolve_config();
 
 private:
     GossipEngine* gossip;

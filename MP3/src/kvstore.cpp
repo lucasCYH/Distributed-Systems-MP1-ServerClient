@@ -4,25 +4,31 @@
 #include <connection.hpp>
 #include <kvstore.hpp>
 
-KVStore::KVStore() {
+KVStore::KVStore()
+{
     SetMode(Mode::EVENTUAL_RR);
 }
 
-void KVStore::SetMode(const Mode& m, int r = 2, int w = 2) {
-    if (m == Mode::EVENTUAL_NORR || m == Mode::EVENTUAL_RR) {
+void KVStore::SetMode(const Mode &m, int r = 2, int w = 2)
+{
+    if (m == Mode::EVENTUAL_NORR || m == Mode::EVENTUAL_RR)
+    {
         Rcnt = r;
         Wcnt = w;
-    } else if (m == Mode::STRONG) {
+    }
+    else if (m == Mode::STRONG)
+    {
         Rcnt = 3;
         Wcnt = 3;
-    } else {
+    }
+    else
+    {
         throw std::invalid_argument("Invalid KVStore mode.");
     }
     mode = m;
 }
 
-
-std::optional<std::string> KVStore::Get(const std::string &key)
+GetResult KVStore::Get(const std::string &key)
 {
     /*
     Strong     Eventual + WB (synchronize RR)
@@ -49,49 +55,55 @@ std::optional<std::string> KVStore::Get(const std::string &key)
     }
 
     if (replies.size() < static_cast<size_t>(Rcnt) || !latest)
-        return std::nullopt;
+        return GetResult{Status::ERROR, ""};
 
     if (mode == Mode::EVENTUAL_NORR)
-        return latest->value;
+        return GetResult{Status::OK, latest->value};
 
     // Phase 2: write-back
     int ack_cnt = 0;
     for (auto &[n, tag] : replies)
     {
-        if (tag == latest->tag) {
+        if (tag == latest->tag)
+        {
             ++ack_cnt;
             continue;
         }
-        
+
         Request wreq{self_id, self_id, Op::WRITE, mode, key,
                      latest->tag, latest->value};
-        if (mode == Mode::EVENTUAL_RR) {
-            std::thread([n, wreq] {
-                rpc::Call(n, wreq, TIMEOUT);
-            }).detach();
-        } else {
+        if (mode == Mode::EVENTUAL_RR)
+        {
+            std::thread([n, wreq]
+                        { rpc::Call(n, wreq, TIMEOUT); })
+                .detach();
+        }
+        else
+        {
             std::optional<Response> res = rpc::Call(n, wreq, TIMEOUT);
             if (res->status == Status::OK)
                 ++ack_cnt;
         }
     }
     if (mode == Mode::STRONG && ack_cnt < Rcnt)
-        return std::nullopt;
+        return GetResult {Status::ERROR, ""};
 
-    return latest->value;
+    return {Status::OK, latest->value};
 }
 
-bool KVStore::Put(const std::string& key, const std::string& value)
+PutResult KVStore::Put(const std::string &key, const std::string &value)
 {
     std::vector<Node> nodes = membership->get_replicas(key);
     int self_id = membership->get_self().node_id;
     Tag tag;
 
-    if (mode == Mode::STRONG) {
+    if (mode == Mode::STRONG)
+    {
         // Phase 1: ask replicas for max ts
         long long max_ts = 0;
         int replies = 0;
-        for (Node &n : nodes) {
+        for (Node &n : nodes)
+        {
             Request req{self_id, self_id, Op::READ, mode, key};
             std::optional<Response> res = rpc::Call(n, req, TIMEOUT);
             if (!res)
@@ -101,9 +113,11 @@ bool KVStore::Put(const std::string& key, const std::string& value)
                 break;
         }
         if (replies < Rcnt)
-            return false;
+            return {{0, 0}, Status::OK};
         tag = {max_ts + 1, self_id};
-    } else {
+    }
+    else
+    {
         // Eventual: local time + node_id
         auto now = std::chrono::system_clock::now().time_since_epoch();
         tag = {std::chrono::duration_cast<std::chrono::microseconds>(now).count(), self_id};
@@ -111,11 +125,18 @@ bool KVStore::Put(const std::string& key, const std::string& value)
 
     // Phase 2: write to all replica，cout acks
     int ack_cnt = 0;
-    for (Node &n : nodes) {
+    for (Node &n : nodes)
+    {
         Request wreq{self_id, self_id, Op::WRITE, mode, key, tag, value};
         std::optional<Response> res = rpc::Call(n, wreq, TIMEOUT);
         if (res && res->status == Status::OK)
             ++ack_cnt;
     }
-    return ack_cnt >= Wcnt;
+    Status status;
+    if (ack_cnt >= Wcnt)
+        status = Status::OK;
+    else
+        status = Status::ERROR;
+
+    return {tag, status};
 }
