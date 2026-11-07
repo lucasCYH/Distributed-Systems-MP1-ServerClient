@@ -6,7 +6,12 @@
 #include <unistd.h>
 #include <sys/time.h>
 #include <cerrno>
+#include <condition_variable>
 #include <cstring>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 #include <thread>
 
@@ -126,10 +131,11 @@ std::optional<Response> rpc::Call(const Node &to, const Request &req,
                                   std::chrono::milliseconds timeout)
 {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return std::nullopt;
+    if (fd < 0)
+        return std::nullopt;
 
     timeval tv{};
-    tv.tv_sec  = timeout.count() / 1000;
+    tv.tv_sec = timeout.count() / 1000;
     tv.tv_usec = (timeout.count() % 1000) * 1000;
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
@@ -137,40 +143,47 @@ std::optional<Response> rpc::Call(const Node &to, const Request &req,
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(std::stoi(to.port));
-    if (inet_pton(AF_INET, to.ip.c_str(), &addr.sin_addr) != 1) {
+    if (inet_pton(AF_INET, to.ip.c_str(), &addr.sin_addr) != 1)
+    {
         close(fd);
         return std::nullopt;
     }
 
-    if (connect(fd, (sockaddr *)&addr, sizeof addr) < 0) {
+    if (connect(fd, (sockaddr *)&addr, sizeof addr) < 0)
+    {
         close(fd);
         return std::nullopt;
     }
 
     std::string frame = serializeRequest(req);
-    if (!writeFull(fd, frame.data(), frame.size())) {
+    uint32_t flen = htonl(frame.size());
+    if (!writeFull(fd, (char *)&flen, 4) ||
+        !writeFull(fd, frame.data(), frame.size()))
+    {
         close(fd);
         return std::nullopt;
     }
 
     // Read byte first then read the whole message
     uint32_t len;
-    if (!readFull(fd, reinterpret_cast<char *>(&len), 4)) {
+    if (!readFull(fd, reinterpret_cast<char *>(&len), 4))
+    {
         close(fd);
         return std::nullopt;
     }
     len = ntohl(len);
     std::string payload(len, '\0');
-    if (len > 0 && !readFull(fd, payload.data(), len)) {
+    if (len > 0 && !readFull(fd, payload.data(), len))
+    {
         close(fd);
         return std::nullopt;
     }
 
     close(fd);
-    return deserializeResponse(payload);   // return optional<Response>
+    return deserializeResponse(payload); // return optional<Response>
 }
 
-void rpc::Serve(uint16_t port, std::function<Response(const Request&)> handler)
+void rpc::Serve(uint16_t port, std::function<Response(const Request &)> handler)
 {
     int lfd = socket(AF_INET, SOCK_STREAM, 0);
     if (lfd < 0)
@@ -192,7 +205,8 @@ void rpc::Serve(uint16_t port, std::function<Response(const Request&)> handler)
         if (cfd < 0)
             continue;
 
-        std::thread([cfd, handler] {
+        std::thread([cfd, handler]
+                    {
             timeval tv{30, 0};
             setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
@@ -219,7 +233,41 @@ void rpc::Serve(uint16_t port, std::function<Response(const Request&)> handler)
                     !writeFull(cfd, out.data(), out.size()))
                     break;
             }
-            close(cfd);
-        }).detach();
+            close(cfd); })
+            .detach();
     }
+}
+
+std::vector<Response> rpc::BroadCast(const Request &req, const std::vector<Node> &nodes, const std::chrono::milliseconds timeout, int need)
+{
+    struct Shared
+    {
+        int arrived = 0;
+        std::mutex m;
+        std::condition_variable cv;
+        std::vector<Response> responses;
+    };
+    auto s = std::make_shared<Shared>();
+    const int total = static_cast<int>(nodes.size());
+
+    int node_size = nodes.size();
+    for (int i = 0; i < node_size; ++i)
+    {
+        const Node& n = nodes[i];
+        std::thread([s, n, req, timeout]
+                    {
+            std::optional<Response> res = rpc::Call(n, req, timeout);
+            {
+                std::lock_guard<std::mutex> lg(s->m);
+                ++s->arrived;
+                if (res)
+                    s->responses.push_back(std::move(*res));
+            }
+            s->cv.notify_all(); })
+            .detach();
+    }
+    std::unique_lock<std::mutex> lk(s->m);
+    s->cv.wait_for(lk, timeout, [&]
+                   { return s->responses.size() >= static_cast<size_t>(need) || s->arrived == total; });
+    return s->responses;
 }

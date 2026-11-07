@@ -20,7 +20,7 @@ struct GetResult {
 
 class KVStore {
 public:
-    KVStore();
+    KVStore(MembershipList* memlist);
     PutResult Put(const std::string& key, const std::string& value);
     GetResult Get(const std::string &key);
     void SetMode(const Mode& mode, int r=2, int w=2);

@@ -1,4 +1,6 @@
 #pragma once
+#include <optional>
+#include <string>
 #include <kvstore.hpp>
 #include <store.hpp>
 #include <handler.hpp>
@@ -17,6 +19,10 @@ public:
     void cli();
 
 private:
+    // Find a live member by VM number ("3"), IP, or hostname. A ":port" suffix
+    // is ignored. The returned node's port is KVPORT, so it can go to rpc::Call.
+    std::optional<Node> findNode(const std::string& addr);
+
     GossipEngine* gossip;
     KVStore* kv_store;
     Handler* handler;

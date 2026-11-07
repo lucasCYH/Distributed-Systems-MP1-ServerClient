@@ -36,4 +36,32 @@ run: $(TARGET)
 clean:
 	rm -rf $(BINDIR) logs data
 
--include $(DEPS)
+# ---- tests ----
+# 用法：make test             跑全部測試
+#       make test T=kvstore   只跑檔名含 kvstore 的測試
+#       ../MP3/bin/tests/test_kvstore strong   只跑名字含 strong 的 case（要在 repo 根目錄執行）
+# 測試從 repo 根目錄執行，因為程式用相對路徑讀 MP2/config。
+# src/ 會另外編一份並開啟標準庫檢查：對空的 optional 用 -> 或越界存取會直接 abort。
+TESTDIR       := $(BINDIR)/tests
+TEST_OBJDIR   := $(TESTDIR)/obj
+TEST_CXXFLAGS := $(CXXFLAGS) -D_GLIBCXX_ASSERTIONS -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE
+TESTS         := test_connection test_store test_kvstore test_step1 test_step2
+TEST_BINS     := $(addprefix $(TESTDIR)/,$(TESTS))
+TEST_LIB_OBJS := $(patsubst $(SRCDIR)/%.cpp,$(TEST_OBJDIR)/%.o,$(wildcard $(SRCDIR)/*.cpp))
+
+.PHONY: test
+test: $(TEST_BINS)
+	@cd .. && fail=0; for t in $(TESTS); do \
+	  case $$t in *$(T)*) MP3/$(TESTDIR)/$$t || fail=1;; esac; \
+	done; exit $$fail
+
+$(TESTDIR)/%: tests/%.cpp $(TEST_LIB_OBJS) | $(TEST_OBJDIR)
+	$(CXX) $(TEST_CXXFLAGS) $< $(TEST_LIB_OBJS) -o $@ $(LDFLAGS)
+
+$(TEST_OBJDIR)/%.o: $(SRCDIR)/%.cpp | $(TEST_OBJDIR)
+	$(CXX) $(TEST_CXXFLAGS) -c $< -o $@
+
+$(TEST_OBJDIR):
+	mkdir -p $@
+
+-include $(DEPS) $(TEST_LIB_OBJS:.o=.d) $(TEST_BINS:=.d)

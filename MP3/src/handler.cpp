@@ -4,7 +4,9 @@
 Response Handler::handleRequest(const Request& req) {
     switch (req.op)
     {
-    case Op::READ: {
+    case Op::READ:
+    case Op::GET_LOCAL: {   // same local read; GET_LOCAL callers never repair
+
         auto found = storage->Find(req.key);
         Response res{req.id, self_id, Status::NOT_FOUND, Tag{}, ""};
         if (found) {

@@ -2,6 +2,16 @@
 #include <machine.hpp>
 #include <handler.hpp>
 #include <orchestrator.hpp>
+#include <algorithm>
+#include <cctype>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <random>
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 
 namespace {
 
@@ -51,16 +61,51 @@ Orchestrator::Orchestrator(int machine_id): _self_id(machine_id)
     _cfg = read_machine_config(machine_id, "MP3/config/machines-remote.txt");
     gossip = new GossipEngine(_cfg.ip, stoi(_cfg.port), machine_id);
     local_storage = new LocalStorage(LOCAL_FILE_PATH);
-    kv_store = new KVStore();
+    kv_store = new KVStore(&gossip->member_list);
     handler = new Handler(local_storage, kv_store, _self_id);
+    local_storage->Restore();
 }
 
 void Orchestrator::serve()
 {
     gossip->start();
-    rpc::Serve(KVPORT, [this](const Request& r) {
-        return handler->handleRequest(r);
-    });
+    std::thread([=] {
+        rpc::Serve(KVPORT, [this](const Request& r) {
+            return handler->handleRequest(r);
+        });
+    }).detach();
+}
+
+std::optional<Node> Orchestrator::findNode(const std::string& addr)
+{
+    std::string host = addr.substr(0, addr.find(':'));
+    if (host.empty()) return std::nullopt;
+
+    bool by_id = host.size() <= 3 && std::all_of(host.begin(), host.end(),
+                     [](unsigned char c) { return std::isdigit(c); });
+    int id = by_id ? std::stoi(host) : -1;
+
+    std::string ip = host;
+    if (!by_id) {   // resolve a hostname; an IP string passes through unchanged
+        addrinfo hints{}, *res = nullptr;
+        hints.ai_family = AF_INET;
+        if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0 || !res)
+            return std::nullopt;
+        char buf[INET_ADDRSTRLEN];
+        inet_ntop(AF_INET, &reinterpret_cast<sockaddr_in*>(res->ai_addr)->sin_addr,
+                  buf, sizeof buf);
+        freeaddrinfo(res);
+        ip = buf;
+    }
+
+    for (Node n : gossip->member_list.copy_memlist()) {
+        if (n.state == MachineState::Dead || n.state == MachineState::Left) continue;
+        if (by_id ? n.node_id == id : n.ip == ip) {
+            n.port = std::to_string(KVPORT);   // member entries carry the gossip port
+            return n;
+        }
+    }
+    return std::nullopt;
 }
 
 void Orchestrator::cli() {
@@ -112,21 +157,22 @@ void Orchestrator::cli() {
             std::cout << "[liststore] done\n";
 
         } else if (cmd == "getfromreplica") {
-            // std::string addr, key, file;
-            // if (!(ss >> addr >> key >> file)) {
-            //     std::cout << "Usage: getfromreplica <VMaddress> <key> <localfile>\n"; continue;
-            // }
-            // auto node = findNode(addr);
-            // if (!node) { std::cout << "Unknown VM " << addr << "\n"; continue; }
+            std::string addr, key, file;
+            if (!(ss >> addr >> key >> file)) {
+                std::cout << "Usage: getfromreplica <VMaddress> <key> <localfile>\n"; continue;
+            }
+            auto node = findNode(addr);
+            if (!node) { std::cout << "Unknown VM " << addr << "\n"; continue; }
 
-            // auto res = rpc::Call(*node, makeReq(Op::GET_LOCAL, key), TIMEOUT);
-            // Status st = res ? res->status : Status::TIMEOUT;
-            // if (st == Status::OK && !writeFile(file, res->value)) {
-            //     std::cout << "Cannot write " << file << "\n"; continue;
-            // }
-            // std::cout << "[getfromreplica] status=" << statusStr(st);
-            // if (st == Status::OK) std::cout << " version=" << tagStr(res->tag);
-            // std::cout << "\n[getfromreplica] done\n";
+            Request req = {0, _self_id, Op::GET_LOCAL, kv_store->mode, key, Tag{}, ""};
+            auto res = rpc::Call(*node, req, TIMEOUT);
+            Status st = res ? res->status : Status::TIMEOUT;
+            if (st == Status::OK && !writeFile(file, res->value)) {
+                std::cout << "Cannot write " << file << "\n"; continue;
+            }
+            std::cout << "[getfromreplica] status=" << statusStr(st);
+            if (st == Status::OK) std::cout << " version=" << tagStr(res->tag);
+            std::cout << "\n[getfromreplica] done\n";
 
         } else if (cmd == "list_mem_ids") {
             gossip->list_mem_ids();
