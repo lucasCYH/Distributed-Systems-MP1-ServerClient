@@ -1,4 +1,4 @@
-// kv store
+#pragma once
 
 #include <node.hpp>
 #include <gossip.hpp>
@@ -15,13 +15,14 @@ struct PutResult {
 struct GetResult {
     Status status;
     std::string value;
+    Tag tag;
 };
 
 class KVStore {
 public:
     KVStore();
     PutResult Put(const std::string& key, const std::string& value);
-    GetResult KVStore::Get(const std::string &key);
+    GetResult Get(const std::string &key);
     void SetMode(const Mode& mode, int r=2, int w=2);
     MembershipList* membership;
     int Wcnt;

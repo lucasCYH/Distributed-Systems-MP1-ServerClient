@@ -2,6 +2,8 @@
 #include <store.hpp>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <cerrno>
+#include <cstring>
 #include <iostream>
 #include <fstream>
 
@@ -24,7 +26,6 @@ std::vector<std::string> LocalStorage::ListKeys() {
     for (auto [k,_]: store) {
         out.push_back(k);
     }
-    
     return out;
 }
 

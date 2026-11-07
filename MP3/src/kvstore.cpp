@@ -1,4 +1,5 @@
 #include <thread>
+#include <utility>
 #include <node.hpp>
 #include <gossip.hpp>
 #include <connection.hpp>
@@ -9,7 +10,7 @@ KVStore::KVStore()
     SetMode(Mode::EVENTUAL_RR);
 }
 
-void KVStore::SetMode(const Mode &m, int r = 2, int w = 2)
+void KVStore::SetMode(const Mode &m, int r, int w)
 {
     if (m == Mode::EVENTUAL_NORR || m == Mode::EVENTUAL_RR)
     {
@@ -44,7 +45,7 @@ GetResult KVStore::Get(const std::string &key)
 
     for (Node &n : nodes)
     {
-        Request req{self_id, self_id, Op::READ, mode, key};
+        Request req{self_id, self_id, Op::READ, mode, key, Tag{}, ""};
         std::optional<Response> res = rpc::Call(n, req, TIMEOUT);
         if (!res)
             continue;
@@ -55,10 +56,10 @@ GetResult KVStore::Get(const std::string &key)
     }
 
     if (replies.size() < static_cast<size_t>(Rcnt) || !latest)
-        return GetResult{Status::ERROR, ""};
+        return GetResult{Status::TIMEOUT, "", Tag {}};
 
     if (mode == Mode::EVENTUAL_NORR)
-        return GetResult{Status::OK, latest->value};
+        return GetResult{Status::OK, latest->value, latest->tag};
 
     // Phase 2: write-back
     int ack_cnt = 0;
@@ -74,7 +75,7 @@ GetResult KVStore::Get(const std::string &key)
                      latest->tag, latest->value};
         if (mode == Mode::EVENTUAL_RR)
         {
-            std::thread([n, wreq]
+            std::thread([n = n, wreq]
                         { rpc::Call(n, wreq, TIMEOUT); })
                 .detach();
         }
@@ -86,9 +87,13 @@ GetResult KVStore::Get(const std::string &key)
         }
     }
     if (mode == Mode::STRONG && ack_cnt < Rcnt)
-        return GetResult {Status::ERROR, ""};
+        return GetResult{Status::TIMEOUT, "", Tag{}};
 
-    return {Status::OK, latest->value};
+    if (latest->status == Status::NOT_FOUND)
+        return GetResult{Status::NOT_FOUND, "", Tag{}};
+
+
+    return {Status::OK, latest->value, latest->tag};
 }
 
 PutResult KVStore::Put(const std::string &key, const std::string &value)
@@ -97,6 +102,7 @@ PutResult KVStore::Put(const std::string &key, const std::string &value)
     int self_id = membership->get_self().node_id;
     Tag tag;
 
+    std::vector<Node> acked;
     if (mode == Mode::STRONG)
     {
         // Phase 1: ask replicas for max ts
@@ -104,7 +110,7 @@ PutResult KVStore::Put(const std::string &key, const std::string &value)
         int replies = 0;
         for (Node &n : nodes)
         {
-            Request req{self_id, self_id, Op::READ, mode, key};
+            Request req{self_id, self_id, Op::READ, mode, key, Tag{}, ""};
             std::optional<Response> res = rpc::Call(n, req, TIMEOUT);
             if (!res)
                 continue;
@@ -113,7 +119,7 @@ PutResult KVStore::Put(const std::string &key, const std::string &value)
                 break;
         }
         if (replies < Rcnt)
-            return {{0, 0}, Status::OK};
+            return {{0, 0}, Status::TIMEOUT, {}};
         tag = {max_ts + 1, self_id};
     }
     else
@@ -129,14 +135,12 @@ PutResult KVStore::Put(const std::string &key, const std::string &value)
     {
         Request wreq{self_id, self_id, Op::WRITE, mode, key, tag, value};
         std::optional<Response> res = rpc::Call(n, wreq, TIMEOUT);
-        if (res && res->status == Status::OK)
+        if (res && res->status == Status::OK) {
+            acked.push_back(n);
             ++ack_cnt;
+        }
     }
-    Status status;
-    if (ack_cnt >= Wcnt)
-        status = Status::OK;
-    else
-        status = Status::ERROR;
 
-    return {tag, status};
+    Status status = (ack_cnt >= Wcnt) ? Status::OK : Status::TIMEOUT;
+    return PutResult{tag, status, acked};
 }

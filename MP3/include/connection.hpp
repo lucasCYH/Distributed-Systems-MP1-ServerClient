@@ -1,6 +1,11 @@
-// connection.hpp
+#pragma once
 
+#include <chrono>
+#include <cstdint>
+#include <functional>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <node.hpp>
 
 constexpr int KVPORT {8083};
@@ -27,8 +32,8 @@ struct Tag {
 };
 
 struct Request {
-    uint64_t    id;
-    uint32_t    from;
+    int         id;
+    int         from;
     Op          op;
     Mode        mode;   // declined when replica mode does not match
     std::string key;
@@ -37,8 +42,8 @@ struct Request {
 };
 
 struct Response {
-    uint64_t    id;
-    int    from;
+    int         id;
+    int         from;
     Status      status;
     Tag         tag;    // replica 本機的 tag，NOT_FOUND 時為 {0,0}
     std::string value;  // 只有 READ / GET_LOCAL 且 OK 時才有值
@@ -50,10 +55,11 @@ std::string serializeResponse(const Response& r);
 std::optional<Request>  deserializeRequest(std::string_view buf);
 std::optional<Response> deserializeResponse(std::string_view buf);
 
+bool ReadFull(int fd, char* buf, size_t n);
+bool WriteFull(int fd, const char* buf, size_t n);
+
 namespace rpc {
     std::optional<Response> Call(const Node& to, const Request& req,
                                  std::chrono::milliseconds timeout);
     void Serve(uint16_t port, std::function<Response(const Request&)> handler);
-    bool ReadFull(int fd, char* buf, size_t n);
-    bool WriteFull(int fd, const char* buf, size_t n);
 }

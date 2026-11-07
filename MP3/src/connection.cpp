@@ -1,9 +1,12 @@
 #include <connection.hpp>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <functional>
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <sys/time.h>
+#include <cerrno>
+#include <cstring>
 #include <vector>
 #include <thread>
 
@@ -73,7 +76,7 @@ namespace
     }
 } // namespace
 
-static std::string serializeRequest(const Request &r)
+std::string serializeRequest(const Request &r)
 {
     std::string o;
     o.reserve(34 + r.key.size() + r.value.size());
@@ -88,7 +91,7 @@ static std::string serializeRequest(const Request &r)
     return o;
 }
 
-static std::string serializeResponse(const Response &r)
+std::string serializeResponse(const Response &r)
 {
     std::string o;
     o.reserve(29 + r.value.size());
@@ -101,7 +104,7 @@ static std::string serializeResponse(const Response &r)
     return o;
 }
 
-static std::optional<Request> deserializeRequest(std::string_view i)
+std::optional<Request> deserializeRequest(std::string_view i)
 {
     Request r;
     if (get(i, r.id) && get(i, r.from) && get(i, r.op) && get(i, r.mode) &&
@@ -110,7 +113,7 @@ static std::optional<Request> deserializeRequest(std::string_view i)
     return std::nullopt;
 }
 
-static std::optional<Response> deserializeResponse(std::string_view i)
+std::optional<Response> deserializeResponse(std::string_view i)
 {
     Response r;
     if (get(i, r.id) && get(i, r.from) && get(i, r.status) &&
@@ -119,8 +122,8 @@ static std::optional<Response> deserializeResponse(std::string_view i)
     return std::nullopt;
 }
 
-std::optional<Response> Call(Node to, const Request &req,
-                                         std::chrono::milliseconds timeout)
+std::optional<Response> rpc::Call(const Node &to, const Request &req,
+                                  std::chrono::milliseconds timeout)
 {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return std::nullopt;
@@ -169,8 +172,6 @@ std::optional<Response> Call(Node to, const Request &req,
 
 void rpc::Serve(uint16_t port, std::function<Response(const Request&)> handler)
 {
-    signal(SIGPIPE, SIG_IGN);
-
     int lfd = socket(AF_INET, SOCK_STREAM, 0);
     if (lfd < 0)
         throw std::runtime_error("socket failed");

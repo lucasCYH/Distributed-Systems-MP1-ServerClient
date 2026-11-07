@@ -4,7 +4,6 @@
 #include <orchestrator.hpp>
 
 namespace {
-std::atomic<uint64_t> g_req_id{1};
 
 std::optional<std::string> readFile(const std::string& p) {
     std::ifstream in(p, std::ios::binary);
@@ -37,12 +36,13 @@ std::optional<Mode> parseMode(const std::string& s) {
     return std::nullopt;
 }
 
-std::string randomBytes(size_t n) {
+[[maybe_unused]] std::string randomBytes(size_t n) {
     static thread_local std::mt19937 rng{std::random_device{}()};
     std::string s(n, '\0');
     for (auto& c : s) c = static_cast<char>(rng() & 0xFF);
     return s;
 }
+
 } // namespace
 
 
@@ -112,59 +112,59 @@ void Orchestrator::cli() {
             std::cout << "[liststore] done\n";
 
         } else if (cmd == "getfromreplica") {
-            std::string addr, key, file;
-            if (!(ss >> addr >> key >> file)) {
-                std::cout << "Usage: getfromreplica <VMaddress> <key> <localfile>\n"; continue;
-            }
-            auto node = findNode(addr);
-            if (!node) { std::cout << "Unknown VM " << addr << "\n"; continue; }
+            // std::string addr, key, file;
+            // if (!(ss >> addr >> key >> file)) {
+            //     std::cout << "Usage: getfromreplica <VMaddress> <key> <localfile>\n"; continue;
+            // }
+            // auto node = findNode(addr);
+            // if (!node) { std::cout << "Unknown VM " << addr << "\n"; continue; }
 
-            auto res = rpc::Call(*node, makeReq(Op::GET_LOCAL, key), TIMEOUT);
-            Status st = res ? res->status : Status::TIMEOUT;
-            if (st == Status::OK && !writeFile(file, res->value)) {
-                std::cout << "Cannot write " << file << "\n"; continue;
-            }
-            std::cout << "[getfromreplica] status=" << statusStr(st);
-            if (st == Status::OK) std::cout << " version=" << tagStr(res->tag);
-            std::cout << "\n[getfromreplica] done\n";
+            // auto res = rpc::Call(*node, makeReq(Op::GET_LOCAL, key), TIMEOUT);
+            // Status st = res ? res->status : Status::TIMEOUT;
+            // if (st == Status::OK && !writeFile(file, res->value)) {
+            //     std::cout << "Cannot write " << file << "\n"; continue;
+            // }
+            // std::cout << "[getfromreplica] status=" << statusStr(st);
+            // if (st == Status::OK) std::cout << " version=" << tagStr(res->tag);
+            // std::cout << "\n[getfromreplica] done\n";
 
         } else if (cmd == "list_mem_ids") {
             gossip->list_mem_ids();
             std::cout << "[list_mem_ids] done\n";
 
         } else if (cmd == "multiput") {
-            std::string key, addr;
-            std::vector<std::string> vms;
-            if (!(ss >> key)) { std::cout << "Usage: multiput <key> <VM1> ... <VMn>\n"; continue; }
-            while (ss >> addr) vms.push_back(addr);
+            // std::string key, addr;
+            // std::vector<std::string> vms;
+            // if (!(ss >> key)) { std::cout << "Usage: multiput <key> <VM1> ... <VMn>\n"; continue; }
+            // while (ss >> addr) vms.push_back(addr);
 
-            std::vector<std::thread> ts;
-            std::mutex out_mu;
-            for (const std::string& a : vms) {
-                ts.emplace_back([&, a] {
-                    auto node = findNode(a);
-                    std::optional<Response> res;
-                    if (node)
-                        res = rpc::Call(*node, makeReq(Op::CLIENT_PUT, key, randomBytes(1024)),
-                                        std::chrono::milliseconds(5000));
-                    std::lock_guard<std::mutex> g(out_mu);
-                    std::cout << "  " << a << ": " << (res ? statusStr(res->status) : "TIMEOUT");
-                    if (res) std::cout << " tag=" << tagStr(res->tag);
-                    std::cout << "\n";
-                });
-            }
-            for (auto& t : ts) t.join();
-            std::cout << "[multiput] done\n";
+            // std::vector<std::thread> ts;
+            // std::mutex out_mu;
+            // for (const std::string& a : vms) {
+            //     ts.emplace_back([&, a] {
+            //         auto node = findNode(a);
+            //         std::optional<Response> res;
+            //         if (node)
+            //             res = rpc::Call(*node, makeReq(Op::CLIENT_PUT, key, randomBytes(1024)),
+            //                             std::chrono::milliseconds(5000));
+            //         std::lock_guard<std::mutex> g(out_mu);
+            //         std::cout << "  " << a << ": " << (res ? statusStr(res->status) : "TIMEOUT");
+            //         if (res) std::cout << " tag=" << tagStr(res->tag);
+            //         std::cout << "\n";
+            //     });
+            // }
+            // for (auto& t : ts) t.join();
+            // std::cout << "[multiput] done\n";
 
         } else if (cmd == "consistency_mode") {
             std::string m;
             auto mode = (ss >> m) ? parseMode(m) : std::nullopt;
             if (!mode) { std::cout << "Usage: consistency_mode {strong, eventual-noRR, eventual-RR}\n"; continue; }
-
-            Request req = makeReq(Op::SET_MODE, "");
+            
+            Request req = {0, _self_id, Op::SET_MODE, kv_store->mode, "", Tag{}, ""};
             req.mode = *mode;
             int ok = 0, total = 0;
-            for (const Node& n : gossip->member_list.snapshot()) {   // 包含自己
+            for (const Node& n : gossip->member_list.copy_memlist()) {   // 包含自己
                 ++total;
                 auto res = rpc::Call(n, req, TIMEOUT);
                 if (res && res->status == Status::OK) ++ok;

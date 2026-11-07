@@ -1,9 +1,14 @@
+#pragma once
+
 #include <string>
 #include <unordered_map>
 #include <mutex>
+#include <optional>
+#include <utility>
+#include <vector>
 #include <connection.hpp>
 
-std::string LOCAL_FILE_PATH = "MP3/.storage";
+inline std::string LOCAL_FILE_PATH = "MP3/.storage";
 
 class LocalStorage {
 public:

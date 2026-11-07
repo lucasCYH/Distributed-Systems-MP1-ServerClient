@@ -72,6 +72,11 @@ void MembershipList::list_mem() {
   }
 }
 
+std::vector<Node> MembershipList::copy_memlist() {
+  std::lock_guard<std::mutex> lk(mu_);
+  return nodes;
+}
+
 void MembershipList::list_mem_ids() {
   std::lock_guard<std::mutex> lk(mu_);
   for (Node &node: ring_nodes) {

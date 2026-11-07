@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <ctime>
 #include <iostream>
 #include <logger.hpp>
 #include <mutex>
@@ -73,6 +72,7 @@ public:
   bool update(const std::vector<Node> &arrive, const std::string &sender);
   void close_suspicious();
   std::vector<Node> get_random_k_members(int k);
+  std::vector<Node> copy_memlist();
   std::string encode();
   void increment_self_heartbeat();
   void check_timeouts(const FailureTimeouts &timeout, PROTOCOL_MODE mode);

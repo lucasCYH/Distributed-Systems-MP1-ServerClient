@@ -1,7 +1,10 @@
 #include <arpa/inet.h>
+#include <cerrno>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fcntl.h>
 #include <gossip.hpp>
 #include <logger.hpp>
@@ -11,6 +14,7 @@
 #include <sstream>
 #include <string>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -121,7 +125,7 @@ void GossipEngine::list_mem_ids() {
   member_list.list_mem_ids();
 }
 
-bool GossipEngine::should_drop_incoming_message(std::string _,
+bool GossipEngine::should_drop_incoming_message(std::string /*sender*/,
                                                 float drop_rate) {
   if (drop_rate <= 0.0)
     return false;

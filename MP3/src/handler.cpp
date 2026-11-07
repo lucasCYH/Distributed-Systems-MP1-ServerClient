@@ -25,4 +25,6 @@ Response Handler::handleRequest(const Request& req) {
     default:
         break;
     }
+    // SET_MODE (not implemented yet) and unknown ops end up here.
+    return Response{req.id, self_id, Status::ERROR, Tag{}, ""};
 }

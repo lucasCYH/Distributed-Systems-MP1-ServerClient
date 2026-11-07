@@ -1,63 +1,39 @@
-.PHONY: all test clean
-
+# MP3 Makefile
 CXX      ?= g++
-CXXFLAGS = -Wall -Wextra -g -std=c++17 -pthread -Iinclude
+CXXFLAGS := -std=c++17 -Wall -Wextra -g -O2 -pthread -Iinclude -MMD -MP
+LDFLAGS  := -pthread
 
-SRCDIR  = src
-INCDIR  = include
-# TESTDIR = tests
-BINDIR  = bin
-LOGDIR  = logs
+SRCDIR := src
+BINDIR := bin
+OBJDIR := $(BINDIR)/obj
 
-BINS = $(BINDIR)/mp2 
-# $(BINDIR)/test_node $(BINDIR)/test_gossip
-OBJS = $(BINDIR)/node.o $(BINDIR)/gossip.o $(BINDIR)/machine.o $(BINDIR)/storage.o $(BINDIR)/kv_protocol.o $(BINDIR)/kv_server.o $(BINDIR)/kv_coordinator.o
+SRCS := $(wildcard $(SRCDIR)/*.cpp) main.cpp
+OBJS := $(patsubst %.cpp,$(OBJDIR)/%.o,$(notdir $(SRCS)))
+DEPS := $(OBJS:.o=.d)
 
+TARGET := $(BINDIR)/mp3
 
-all: $(BINS)
-	@mkdir -p bins
-	@rm -f bins/mp2 bins/main
-	@cp -f $(BINDIR)/mp2 bins/mp2 2>/dev/null || true
-	@cp -f $(BINDIR)/mp2 bins/main 2>/dev/null || true
+.PHONY: all clean run
 
-$(BINDIR) $(LOGDIR):
+all: $(TARGET)
+
+$(TARGET): $(OBJS)
+	$(CXX) $(OBJS) -o $@ $(LDFLAGS)
+
+$(OBJDIR)/%.o: $(SRCDIR)/%.cpp | $(OBJDIR)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(OBJDIR)/main.o: main.cpp | $(OBJDIR)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(OBJDIR):
 	mkdir -p $@
 
-$(BINDIR)/machine.o: $(SRCDIR)/machine.cpp $(INCDIR)/machine.hpp | $(BINDIR)
-	$(CXX) $(CXXFLAGS) -c $(SRCDIR)/machine.cpp -o $@
-
-$(BINDIR)/node.o: $(SRCDIR)/node.cpp $(INCDIR)/node.hpp | $(BINDIR)
-	$(CXX) $(CXXFLAGS) -c $(SRCDIR)/node.cpp -o $@
-
-$(BINDIR)/gossip.o: $(SRCDIR)/gossip.cpp $(INCDIR)/gossip.hpp $(INCDIR)/node.hpp $(INCDIR)/logger.hpp | $(BINDIR)
-	$(CXX) $(CXXFLAGS) -c $(SRCDIR)/gossip.cpp -o $@
-
-$(BINDIR)/mp2: main.cpp $(OBJS) | $(BINDIR)
-	$(CXX) $(CXXFLAGS) main.cpp $(OBJS) -o $@
-
-$(BINDIR)/storage.o: $(SRCDIR)/storage.cpp $(INCDIR)/storage.hpp | $(BINDIR)
-	$(CXX) $(CXXFLAGS) -c $(SRCDIR)/storage.cpp -o $@
-
-$(BINDIR)/kv_protocol.o: $(SRCDIR)/kv_protocol.cpp $(INCDIR)/kv_protocol.hpp $(INCDIR)/storage.hpp | $(BINDIR)
-	$(CXX) $(CXXFLAGS) -c $(SRCDIR)/kv_protocol.cpp -o $@
-
-$(BINDIR)/kv_server.o: $(SRCDIR)/kv_server.cpp $(INCDIR)/kv_server.hpp $(INCDIR)/kv_protocol.hpp $(INCDIR)/storage.hpp | $(BINDIR)
-	$(CXX) $(CXXFLAGS) -c $(SRCDIR)/kv_server.cpp -o $@
-
-$(BINDIR)/kv_coordinator.o: $(SRCDIR)/kv_coordinator.cpp $(INCDIR)/kv_coordinator.hpp $(INCDIR)/kv_protocol.hpp $(INCDIR)/node.hpp | $(BINDIR)
-	$(CXX) $(CXXFLAGS) -c $(SRCDIR)/kv_coordinator.cpp -o $@
-
-# $(BINDIR)/test_node: $(TESTDIR)/test_node.cpp $(BINDIR)/node.o | $(BINDIR)
-# 	$(CXX) $(CXXFLAGS) $< $(BINDIR)/node.o -o $@
-
-# $(BINDIR)/test_gossip: $(TESTDIR)/test_gossip.cpp $(OBJS) | $(BINDIR)
-# 	$(CXX) $(CXXFLAGS) $< $(OBJS) -o $@
-
-# test: $(BINS) | $(LOGDIR)
-# 	@echo "================ RUNNING NODE TESTS ================"
-# 	./$(BINDIR)/test_node
-# 	@echo "=============== RUNNING GOSSIP TESTS ==============="
-# 	./$(BINDIR)/test_gossip
+# 用法：make run ID=3
+run: $(TARGET)
+	./$(TARGET) -i $(ID)
 
 clean:
-	rm -rf $(BINDIR) bins $(LOGDIR) machine.*.log
+	rm -rf $(BINDIR) logs data
+
+-include $(DEPS)

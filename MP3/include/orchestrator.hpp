@@ -1,4 +1,8 @@
+#pragma once
 #include <kvstore.hpp>
+#include <store.hpp>
+#include <handler.hpp>
+#include <machine.hpp>
 
 #define KVPORT 8084
 
