@@ -544,6 +544,7 @@ class DemoRunner:
 
 
 def main():
+    os.chdir(REPO_ROOT)
     print(f"{BOLD}CS425 MP3 End-to-End Demo Flow Validation Test{RESET}")
     runner = DemoRunner(num_nodes=10)
     try:
