@@ -6,8 +6,6 @@
 #include <handler.hpp>
 #include <machine.hpp>
 
-#define KVPORT 8084
-
 class Orchestrator {
 public:
     Orchestrator(int machine_id);
@@ -20,7 +18,7 @@ public:
 
 private:
     // Find a live member by VM number ("3"), IP, or hostname. A ":port" suffix
-    // is ignored. The returned node's port is KVPORT, so it can go to rpc::Call.
+    // is ignored. The returned node's port is its KV port, so it can go to rpc::Call.
     std::optional<Node> findNode(const std::string& addr);
 
     GossipEngine* gossip;

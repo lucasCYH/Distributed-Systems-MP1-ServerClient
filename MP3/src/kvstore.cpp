@@ -33,6 +33,7 @@ void KVStore::SetMode(const Mode &m, int r, int w)
 GetResult KVStore::Get(const std::string &key)
 {
     std::vector<Node> nodes = membership->get_replicas(key);
+    for (Node &n : nodes) n = kvNode(n);   // replicas carry the gossip port
     int self_id = membership->get_self().node_id;
 
     Request req{self_id, self_id, Op::READ, mode, key, Tag{}, ""};
@@ -65,6 +66,7 @@ GetResult KVStore::Get(const std::string &key)
 PutResult KVStore::Put(const std::string &key, const std::string &value)
 {
     std::vector<Node> nodes = membership->get_replicas(key);
+    for (Node &n : nodes) n = kvNode(n);   // replicas carry the gossip port
     int self_id = membership->get_self().node_id;
     Tag tag;
 

@@ -71,7 +71,7 @@ void Orchestrator::serve()
 {
     gossip->start();
     std::thread([=] {
-        rpc::Serve(KVPORT, [this](const Request& r) {
+        rpc::Serve(std::stoi(_cfg.port) + KV_PORT_OFFSET, [this](const Request& r) {
             return handler->handleRequest(r);
         });
     }).detach();
@@ -102,8 +102,7 @@ std::optional<Node> Orchestrator::findNode(const std::string& addr)
     for (Node n : gossip->member_list.copy_memlist()) {
         if (n.state == MachineState::Dead || n.state == MachineState::Left) continue;
         if (by_id ? n.node_id == id : n.ip == ip) {
-            n.port = std::to_string(KVPORT);   // member entries carry the gossip port
-            return n;
+            return kvNode(n);   // member entries carry the gossip port
         }
     }
     return std::nullopt;
@@ -216,7 +215,7 @@ void Orchestrator::cli() {
             int ok = 0, total = 0;
             for (const Node& n : gossip->member_list.copy_memlist()) {   // 包含自己
                 ++total;
-                auto res = rpc::Call(n, req, TIMEOUT);
+                auto res = rpc::Call(kvNode(n), req, TIMEOUT);
                 if (res && res->status == Status::OK) ++ok;
                 else std::cout << "  WARNING: " << n.ip << " did not switch\n";
             }

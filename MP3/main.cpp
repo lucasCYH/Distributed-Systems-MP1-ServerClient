@@ -48,10 +48,9 @@ int main(int argc, char** argv) {
         INTRODUCER_PORT = intro.port;
 
         Orchestrator orchistrator(opt.machine_id);
-        
+        orchistrator.serve();   // gossip + KV server on background threads, also in --cli mode
 
         if (!opt.cli) {
-            orchistrator.serve();
             std::cout << "machine " << opt.machine_id
                       << " serving (run with --cli to type commands)" << std::endl;
             for (;;) std::this_thread::sleep_for(std::chrono::hours(1));

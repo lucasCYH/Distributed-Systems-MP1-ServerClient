@@ -53,7 +53,7 @@ Cluster &make_cluster(const std::string &name, Mode mode, std::vector<Kind> kind
             store = new LocalStorage(tu::tmp_dir(name + "_r" + std::to_string(id)));
             Handler *h = new Handler(store, nullptr, id);
             bool slow = kinds[i] == Kind::SlowWrite;
-            tu::start_server(port, [h, slow](const Request &r) {
+            tu::start_server(port + KV_PORT_OFFSET, [h, slow](const Request &r) {
                 if (slow && r.op == Op::WRITE) std::this_thread::sleep_for(tu::ms(1500));
                 return h->handleRequest(r);
             });
@@ -216,7 +216,7 @@ TEST(get_local_returns_that_replicas_copy) {
     seed_stale(c);
     auto call = [&](size_t i, const std::string &key) {
         Request req{0, CLIENT_ID, Op::GET_LOCAL, Mode::EVENTUAL_RR, key, Tag{}, ""};
-        return rpc::Call(c.ml->ring_nodes[i], req, TIMEOUT);
+        return rpc::Call(kvNode(c.ml->ring_nodes[i]), req, TIMEOUT);
     };
 
     auto fresh = call(0, "k");

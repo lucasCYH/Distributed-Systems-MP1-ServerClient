@@ -22,11 +22,13 @@ Response Handler::handleRequest(const Request& req) {
         return Response{req.id, self_id, Status::OK, req.tag, ""};
     }
     case Op::SET_MODE: {
-
+        if (!kv_store) break;
+        kv_store->SetMode(req.mode);
+        return Response{req.id, self_id, Status::OK, Tag{}, ""};
     }
     default:
         break;
     }
-    // SET_MODE (not implemented yet) and unknown ops end up here.
+    // Unknown ops (and SET_MODE without a KVStore) end up here.
     return Response{req.id, self_id, Status::ERROR, Tag{}, ""};
 }

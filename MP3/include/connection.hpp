@@ -8,7 +8,9 @@
 #include <string_view>
 #include <node.hpp>
 
-constexpr int KVPORT{8083};
+// A node's KV server listens on its gossip port + KV_PORT_OFFSET (9080 -> 9580).
+constexpr int KV_PORT_OFFSET{500};
+inline Node kvNode(Node n) { n.port = std::to_string(std::stoi(n.port) + KV_PORT_OFFSET); return n; }
 constexpr std::chrono::milliseconds TIMEOUT{1000};
 
 enum class Op : uint8_t
