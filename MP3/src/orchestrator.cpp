@@ -15,59 +15,20 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <utils.hpp>
 
-namespace {
-
-const std::string MACHINES_PATH = "MP3/config/machines-remote.txt";
-
-std::optional<std::string> readFile(const std::string& p) {
-    std::ifstream in(p, std::ios::binary);
-    if (!in) return std::nullopt;
-    return std::string(std::istreambuf_iterator<char>(in), {});
-}
-
-bool writeFile(const std::string& p, const std::string& d) {
-    std::ofstream out(p, std::ios::binary);
-    return out && out.write(d.data(), d.size());
-}
-
-std::string tagStr(const Tag& t) {
-    return "<" + std::to_string(t.ts) + ", " + std::to_string(t.node_id) + ">";
-}
-
-const char* statusStr(Status s) {
-    switch (s) {
-        case Status::OK:        return "OK";
-        case Status::NOT_FOUND: return "NOT_FOUND";
-        case Status::TIMEOUT:   return "TIMEOUT";
-        default:                return "ERROR";
-    }
-}
-
-std::optional<Mode> parseMode(const std::string& s) {
-    if (s == "strong")        return Mode::STRONG;
-    if (s == "eventual-noRR") return Mode::EVENTUAL_NORR;
-    if (s == "eventual-RR")   return Mode::EVENTUAL_RR;
-    return std::nullopt;
-}
-
-std::string randomBytes(size_t n) {
-    static thread_local std::mt19937 rng{std::random_device{}()};
-    std::string s(n, '\0');
-    for (auto& c : s) c = static_cast<char>(rng() & 0xFF);
-    return s;
-}
-
-} // namespace
-
+inline const std::string MACHINES_PATH = "MP3/config/machines-remote.txt";
+inline const std::string LOG_DIR = "MP3/logs";
 
 Orchestrator::Orchestrator(int machine_id): _self_id(machine_id)
 {
     _cfg = read_machine_config(machine_id, MACHINES_PATH);
+    std::string log_path = LOG_DIR + "/dkvs_vm" + std::to_string(machine_id) + ".log";
     gossip = new GossipEngine(_cfg.ip, stoi(_cfg.port), machine_id);
     local_storage = new LocalStorage(LOCAL_FILE_PATH);
     kv_store = new KVStore(&gossip->member_list, local_storage);
-    handler = new Handler(local_storage, kv_store, _self_id);
+    logger = new Logger(log_path);
+    handler = new Handler(local_storage, kv_store, logger, _self_id);
     local_storage->Restore();
     if (auto saved = local_storage->LoadMode())
         kv_store->SetMode(*saved, /*initialize=*/true);

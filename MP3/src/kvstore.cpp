@@ -29,8 +29,7 @@ void KVStore::SetMode(const Mode &m, bool initialize, int r, int w)
     {
         throw std::invalid_argument("Invalid KVStore mode.");
     }
-    // Clear before saving: if we die in between, the next start still sees
-    // the old mode and clears again.
+    // Clear before saving
     if (!initialize && storage) {
         if ((m == Mode::STRONG) != (mode == Mode::STRONG))
             storage->Clear();
@@ -60,6 +59,7 @@ GetResult KVStore::Get(const std::string &key)
     if (mode != Mode::EVENTUAL_NORR) {
         Request wreq{self_id, self_id, Op::WRITE, mode, key, latest->tag, latest->value};
         if (mode == Mode::EVENTUAL_RR) {
+            wreq.op = Op::REPAIR;
             rpc::BroadCast(wreq, nodes, TIMEOUT, 0);   // no wait
         } else {                                       // STRONG
             int ok = 0;

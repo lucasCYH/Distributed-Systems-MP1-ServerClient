@@ -22,6 +22,7 @@ enum class Op : uint8_t
     LISTSTORE, // 選用
     MULTIPUT,
     GET_MODE,  // a restarting node asks a peer for the current mode
+    REPAIR,    // eventual-RR read repair: same as WRITE, but logged as a repair
 };
 
 enum class Status : uint8_t

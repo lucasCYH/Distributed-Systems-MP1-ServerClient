@@ -5,6 +5,7 @@
 #include <store.hpp>
 #include <handler.hpp>
 #include <machine.hpp>
+#include <logger.hpp>
 
 class Orchestrator {
 public:
@@ -26,6 +27,7 @@ private:
     KVStore* kv_store;
     Handler* handler;
     LocalStorage* local_storage;
+    Logger* logger;
     machine_config _cfg;
     int _self_id;
     
