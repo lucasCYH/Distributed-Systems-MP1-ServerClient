@@ -3,8 +3,8 @@
 #include <node.hpp>
 #include <gossip.hpp>
 #include <connection.hpp>
-
-//void HandleResponse(const Request& req);
+#include <store.hpp>
+#include <mutex>
 
 struct PutResult {
     Tag tag;
@@ -20,11 +20,15 @@ struct GetResult {
 
 class KVStore {
 public:
-    KVStore(MembershipList* memlist);
+    KVStore(MembershipList* memlist, LocalStorage* local = nullptr);
     PutResult Put(const std::string& key, const std::string& value);
     GetResult Get(const std::string &key);
-    void SetMode(const Mode& mode, int r=2, int w=2);
+    // initialize: only set the mode (startup). Otherwise also clear local data
+    // when switching strong <-> eventual, and save the mode next to the data.
+    void SetMode(const Mode& mode, bool initialize=false, int r=2, int w=2);
     MembershipList* membership;
+    LocalStorage* storage;
+    std::mutex mode_mx;
     int Wcnt;
     int Rcnt;
     Mode mode;

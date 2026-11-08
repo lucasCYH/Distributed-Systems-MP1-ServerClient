@@ -17,9 +17,10 @@ public:
     void cli();
 
 private:
-    // Find a live member by VM number ("3"), IP, or hostname. A ":port" suffix
-    // is ignored. The returned node's port is its KV port, so it can go to rpc::Call.
+    // Find a live member by VM number ("3"), IP, or hostname. A ":port" suffix is ignored.
     std::optional<Node> findNode(const std::string& addr);
+    // Take the current mode from a live peer.
+    void syncMode();
 
     GossipEngine* gossip;
     KVStore* kv_store;

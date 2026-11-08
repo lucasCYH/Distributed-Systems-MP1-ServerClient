@@ -21,6 +21,7 @@ enum class Op : uint8_t
     SET_MODE,  // switch mode（Strong ↔ Eventual clear the data）
     LISTSTORE, // 選用
     MULTIPUT,
+    GET_MODE,  // a restarting node asks a peer for the current mode
 };
 
 enum class Status : uint8_t
@@ -74,7 +75,7 @@ std::string serializeResponse(const Response &r);
 std::optional<Request> deserializeRequest(std::string_view buf);
 std::optional<Response> deserializeResponse(std::string_view buf);
 
-bool readFull(int fd, char *buf, size_t n)
+bool readFull(int fd, char *buf, size_t n);
 bool writeFull(int fd, const char *buf, size_t n);
 
 namespace rpc

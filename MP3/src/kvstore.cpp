@@ -5,14 +5,16 @@
 #include <connection.hpp>
 #include <kvstore.hpp>
 
-KVStore::KVStore(MembershipList* memlist)
+KVStore::KVStore(MembershipList* memlist, LocalStorage* local)
 {
-    SetMode(Mode::EVENTUAL_RR);
     membership = memlist;
+    storage = local;
+    SetMode(Mode::EVENTUAL_RR, true);
 }
 
-void KVStore::SetMode(const Mode &m, int r, int w)
+void KVStore::SetMode(const Mode &m, bool initialize, int r, int w)
 {
+    std::lock_guard<std::mutex> g(mode_mx);   // `kall consistency_mode` sends SET_MODE from every node at once
     if (m == Mode::EVENTUAL_NORR || m == Mode::EVENTUAL_RR)
     {
         Rcnt = r;
@@ -26,6 +28,13 @@ void KVStore::SetMode(const Mode &m, int r, int w)
     else
     {
         throw std::invalid_argument("Invalid KVStore mode.");
+    }
+    // Clear before saving: if we die in between, the next start still sees
+    // the old mode and clears again.
+    if (!initialize && storage) {
+        if ((m == Mode::STRONG) != (mode == Mode::STRONG))
+            storage->Clear();
+        storage->SaveMode(m);
     }
     mode = m;
 }

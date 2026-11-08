@@ -18,6 +18,8 @@
 
 namespace {
 
+const std::string MACHINES_PATH = "MP3/config/machines-remote.txt";
+
 std::optional<std::string> readFile(const std::string& p) {
     std::ifstream in(p, std::ios::binary);
     if (!in) return std::nullopt;
@@ -61,17 +63,37 @@ std::string randomBytes(size_t n) {
 
 Orchestrator::Orchestrator(int machine_id): _self_id(machine_id)
 {
-    _cfg = read_machine_config(machine_id, "MP3/config/machines-remote.txt");
+    _cfg = read_machine_config(machine_id, MACHINES_PATH);
     gossip = new GossipEngine(_cfg.ip, stoi(_cfg.port), machine_id);
     local_storage = new LocalStorage(LOCAL_FILE_PATH);
-    kv_store = new KVStore(&gossip->member_list);
+    kv_store = new KVStore(&gossip->member_list, local_storage);
     handler = new Handler(local_storage, kv_store, _self_id);
     local_storage->Restore();
+    if (auto saved = local_storage->LoadMode())
+        kv_store->SetMode(*saved, /*initialize=*/true);
+}
+
+// Ask the other VMs in the config. SetMode clears our data if it crosses strong <-> eventual.
+void Orchestrator::syncMode()
+{
+    Request req = {0, _self_id, Op::GET_MODE, kv_store->mode, "", Tag{}, ""};
+    for (const machine_config& c : read_all_machine_config(MACHINES_PATH)) {
+        if (c.id == _self_id) continue;
+        Node n;
+        n.ip = c.ip;
+        n.port = c.port;
+        auto res = rpc::Call(kvNode(n), req, TIMEOUT);
+        if (!res || res->status != Status::OK || res->value.size() != 1) continue;
+        kv_store->SetMode(static_cast<Mode>(res->value[0]));
+        std::cout << "[mode] synced from VM" << c.id << "\n";
+        return;
+    }
 }
 
 void Orchestrator::serve()
 {
     gossip->start();
+    syncMode();   // before serving, so no one reads data we may be about to clear
     std::thread([=] {
         rpc::Serve(std::stoi(_cfg.port) + KV_PORT_OFFSET, [this](const Request& r) {
             return handler->handleRequest(r);

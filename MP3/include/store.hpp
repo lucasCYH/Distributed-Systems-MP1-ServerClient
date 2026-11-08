@@ -18,6 +18,8 @@ public:
     std::optional<std::pair<Tag, std::string>> Find(const std::string& k);
     void Restore();
     void Clear();
+    std::optional<Mode> LoadMode();  // mode the local data was written under
+    void SaveMode(Mode m);
     ~LocalStorage();
     
 private:
@@ -26,5 +28,6 @@ private:
     int fd;
     std::mutex mx;
     std::string file_path;
+    std::string mode_path;
     std::unordered_map<std::string, std::pair<Tag, std::string>> store;
 };

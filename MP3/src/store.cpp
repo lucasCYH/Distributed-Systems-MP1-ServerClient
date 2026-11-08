@@ -11,6 +11,7 @@ LocalStorage::LocalStorage(const std::string& dir) {
     mkdir(dir.c_str(), 0755);
     std::string path = dir + "/kv.log";
     file_path = path;
+    mode_path = dir + "/mode";
     fd = open(path.c_str(), O_RDWR | O_CREAT | O_APPEND, 0644);
     if (fd < 0)
         throw std::runtime_error("open " + path + ": " + strerror(errno));
@@ -52,7 +53,9 @@ std::optional<std::pair<Tag, std::string>> LocalStorage::Find(const std::string&
 }
 
 void LocalStorage::Clear() {
-    
+    std::lock_guard<std::mutex> g(mx);
+    store.clear();
+    ftruncate(fd, 0);   // fd is O_APPEND, so later writes start at 0
 }
 
 bool LocalStorage::_AppendEntry(const Entry& e) {
@@ -105,5 +108,18 @@ void LocalStorage::Restore() {
     }
 
     ftruncate(fd, good);
+}
+
+std::optional<Mode> LocalStorage::LoadMode() {
+    std::ifstream in(mode_path);
+    int m;
+    if (!(in >> m) || m < 0 || m > static_cast<int>(Mode::EVENTUAL_RR))
+        return std::nullopt;
+    return static_cast<Mode>(m);
+}
+
+void LocalStorage::SaveMode(Mode m) {
+    std::ofstream out(mode_path, std::ios::trunc);
+    out << static_cast<int>(m) << "\n";
 }
 

@@ -31,6 +31,10 @@ Response Handler::handleRequest(const Request& req) {
         kv_store->SetMode(req.mode);
         return Response{req.id, self_id, Status::OK, Tag{}, ""};
     }
+    case Op::GET_MODE: {
+        if (!kv_store) break;
+        return Response{req.id, self_id, Status::OK, Tag{}, std::string(1, static_cast<char>(kv_store->mode))};
+    }
     default:
         break;
     }
