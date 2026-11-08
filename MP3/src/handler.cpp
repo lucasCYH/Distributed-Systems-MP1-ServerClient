@@ -21,6 +21,11 @@ Response Handler::handleRequest(const Request& req) {
             return Response{req.id, self_id, Status::ERROR, Tag{}, ""};
         return Response{req.id, self_id, Status::OK, req.tag, ""};
     }
+    case Op::MULTIPUT: {
+        if (!kv_store) break;
+        PutResult r = kv_store->Put(req.key, req.value);
+        return Response{req.id, self_id, r.status, r.tag, ""};
+    }
     case Op::SET_MODE: {
         if (!kv_store) break;
         kv_store->SetMode(req.mode);

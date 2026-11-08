@@ -51,6 +51,10 @@ std::optional<std::pair<Tag, std::string>> LocalStorage::Find(const std::string&
     return std::nullopt;
 }
 
+void LocalStorage::Clear() {
+    
+}
+
 bool LocalStorage::_AppendEntry(const Entry& e) {
     uint32_t klen = e.k.size();
     uint32_t vlen = e.v.size();

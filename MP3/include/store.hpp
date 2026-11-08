@@ -17,6 +17,7 @@ public:
     std::vector<std::string> ListKeys();
     std::optional<std::pair<Tag, std::string>> Find(const std::string& k);
     void Restore();
+    void Clear();
     ~LocalStorage();
     
 private:

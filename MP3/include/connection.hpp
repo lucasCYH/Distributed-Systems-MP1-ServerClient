@@ -20,6 +20,7 @@ enum class Op : uint8_t
     GET_LOCAL, // getfromreplica：only read local machine, no repair
     SET_MODE,  // switch mode（Strong ↔ Eventual clear the data）
     LISTSTORE, // 選用
+    MULTIPUT,
 };
 
 enum class Status : uint8_t
@@ -73,8 +74,8 @@ std::string serializeResponse(const Response &r);
 std::optional<Request> deserializeRequest(std::string_view buf);
 std::optional<Response> deserializeResponse(std::string_view buf);
 
-bool ReadFull(int fd, char *buf, size_t n);
-bool WriteFull(int fd, const char *buf, size_t n);
+bool readFull(int fd, char *buf, size_t n)
+bool writeFull(int fd, const char *buf, size_t n);
 
 namespace rpc
 {

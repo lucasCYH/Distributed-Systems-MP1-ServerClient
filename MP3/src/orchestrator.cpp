@@ -6,8 +6,10 @@
 #include <cctype>
 #include <fstream>
 #include <iterator>
+#include <mutex>
 #include <optional>
 #include <random>
+#include <thread>
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <netinet/in.h>
@@ -47,7 +49,7 @@ std::optional<Mode> parseMode(const std::string& s) {
     return std::nullopt;
 }
 
-[[maybe_unused]] std::string randomBytes(size_t n) {
+std::string randomBytes(size_t n) {
     static thread_local std::mt19937 rng{std::random_device{}()};
     std::string s(n, '\0');
     for (auto& c : s) c = static_cast<char>(rng() & 0xFF);
@@ -99,7 +101,7 @@ std::optional<Node> Orchestrator::findNode(const std::string& addr)
         ip = buf;
     }
 
-    for (Node n : gossip->member_list.copy_memlist()) {
+    for (const Node& n : gossip->member_list.copy_memlist()) {
         if (n.state == MachineState::Dead || n.state == MachineState::Left) continue;
         if (by_id ? n.node_id == id : n.ip == ip) {
             return kvNode(n);   // member entries carry the gossip port
@@ -182,28 +184,30 @@ void Orchestrator::cli() {
             std::cout << "[list_mem_ids] done\n";
 
         } else if (cmd == "multiput") {
-            // std::string key, addr;
-            // std::vector<std::string> vms;
-            // if (!(ss >> key)) { std::cout << "Usage: multiput <key> <VM1> ... <VMn>\n"; continue; }
-            // while (ss >> addr) vms.push_back(addr);
+            std::string key, addr;
+            std::vector<std::string> vms;
+            ss >> key;
+            while (ss >> addr) vms.push_back(addr);
+            if (vms.empty()) { std::cout << "Usage: multiput <key> <VM1> ... <VMn>\n"; continue; }
 
-            // std::vector<std::thread> ts;
-            // std::mutex out_mu;
-            // for (const std::string& a : vms) {
-            //     ts.emplace_back([&, a] {
-            //         auto node = findNode(a);
-            //         std::optional<Response> res;
-            //         if (node)
-            //             res = rpc::Call(*node, makeReq(Op::CLIENT_PUT, key, randomBytes(1024)),
-            //                             std::chrono::milliseconds(5000));
-            //         std::lock_guard<std::mutex> g(out_mu);
-            //         std::cout << "  " << a << ": " << (res ? statusStr(res->status) : "TIMEOUT");
-            //         if (res) std::cout << " tag=" << tagStr(res->tag);
-            //         std::cout << "\n";
-            //     });
-            // }
-            // for (auto& t : ts) t.join();
-            // std::cout << "[multiput] done\n";
+            std::vector<std::thread> ts;
+            std::mutex out_mu;
+            for (const std::string& a : vms) {
+                ts.emplace_back([&, a] {
+                    auto node = findNode(a);
+                    std::optional<Response> res;
+                    if (node) {
+                        Request req = {0, _self_id, Op::MULTIPUT, kv_store->mode, key, Tag{}, randomBytes(1024)};
+                        res = rpc::Call(*node, req, std::chrono::milliseconds(5000));
+                    }
+                    std::lock_guard<std::mutex> g(out_mu);
+                    std::cout << "  " << a << ": " << (!node ? "unknown VM" : res ? statusStr(res->status) : "TIMEOUT");
+                    if (res) std::cout << " tag=" << tagStr(res->tag);
+                    std::cout << "\n";
+                });
+            }
+            for (auto& t : ts) t.join();
+            std::cout << "[multiput] done\n";
 
         } else if (cmd == "consistency_mode") {
             std::string m;
