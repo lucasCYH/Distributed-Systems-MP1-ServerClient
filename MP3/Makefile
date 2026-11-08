@@ -55,6 +55,12 @@ test: $(TEST_BINS)
 	  case $$t in *$(T)*) MP3/$(TESTDIR)/$$t || fail=1;; esac; \
 	done; exit $$fail
 
+# 用法：make test_demo                  在本機開 10 個 node 跑 demo 的 Test 1-3（tests/test.cpp）
+#       make test_demo ARGS="--seed 7"  重跑同一組隨機選擇
+.PHONY: test_demo
+test_demo: $(TARGET) $(TESTDIR)/test
+	cd .. && MP3/$(TESTDIR)/test $(ARGS)
+
 $(TESTDIR)/%: tests/%.cpp $(TEST_LIB_OBJS) | $(TEST_OBJDIR)
 	$(CXX) $(TEST_CXXFLAGS) $< $(TEST_LIB_OBJS) -o $@ $(LDFLAGS)
 
@@ -64,4 +70,4 @@ $(TEST_OBJDIR)/%.o: $(SRCDIR)/%.cpp | $(TEST_OBJDIR)
 $(TEST_OBJDIR):
 	mkdir -p $@
 
--include $(DEPS) $(TEST_LIB_OBJS:.o=.d) $(TEST_BINS:=.d)
+-include $(DEPS) $(TEST_LIB_OBJS:.o=.d) $(TEST_BINS:=.d) $(TESTDIR)/test.d
