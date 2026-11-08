@@ -13,7 +13,7 @@ extern std::string INTRODUCER_PORT;
 
 struct Options {
     int machine_id = -1;
-    bool remote = false;
+    bool cli = false;   // --cli: command loop on stdin; otherwise only serve
     std::string config_path = REMOTE_MACHINES_PATH;
 };
 
@@ -23,7 +23,8 @@ static std::string parse_args(int argc, char** argv, Options& opt) {
         bool has_value = i + 1 < argc;
         if (arg == "-i" && has_value)                              opt.machine_id = std::atoi(argv[++i]);
         else if ((arg == "-c" || arg == "--config") && has_value)  opt.config_path = argv[++i];
-        else if (arg == "--remote")                                opt.remote = true;
+        else if (arg == "--cli")                                   opt.cli = true;
+        else if (arg == "--remote")                                opt.cli = false;  // old flag, same as no flag
         else return "bad argument: " + arg;
     }
     if (opt.machine_id < 0) return "missing -i <machine_id>";
@@ -35,7 +36,8 @@ int main(int argc, char** argv) {
 
     Options opt;
     if (std::string err = parse_args(argc, argv, opt); !err.empty()) {
-        std::cerr << err << "\nUsage: " << argv[0] << " -i <id> [-c <config>] [--remote]\n";
+        std::cerr << err << "\nUsage: " << argv[0] << " -i <id> [-c <config>] [--cli]\n"
+                  << "  --cli   type commands (put, get, ls, ...) after the node starts\n";
         return 1;
     }
 
@@ -46,12 +48,16 @@ int main(int argc, char** argv) {
         INTRODUCER_PORT = intro.port;
 
         Orchestrator orchistrator(opt.machine_id);
-        orchistrator.serve();
+        
 
-        if (opt.remote) {
+        if (!opt.cli) {
+            orchistrator.serve();
+            std::cout << "machine " << opt.machine_id
+                      << " serving (run with --cli to type commands)" << std::endl;
             for (;;) std::this_thread::sleep_for(std::chrono::hours(1));
+        } else {
+            orchistrator.cli();
         }
-        orchistrator.cli();          // 回傳時代表使用者輸入了 exit
     } catch (const std::exception& e) {
         std::cerr << "setup failed: " << e.what() << "\n";
         return 1;

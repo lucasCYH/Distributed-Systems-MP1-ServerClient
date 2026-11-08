@@ -12,6 +12,7 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <unistd.h>
 
 namespace {
 
@@ -109,8 +110,11 @@ std::optional<Node> Orchestrator::findNode(const std::string& addr)
 }
 
 void Orchestrator::cli() {
+    const bool interactive = isatty(STDIN_FILENO);   // no prompt when fed from a file/pipe
     std::string line;
-    while (std::getline(std::cin, line)) {
+    for (;;) {
+        if (interactive) std::cout << "> " << std::flush;
+        if (!std::getline(std::cin, line)) break;
         std::stringstream ss(line);
         std::string cmd;
         if (!(ss >> cmd)) continue;
