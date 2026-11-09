@@ -5,10 +5,4 @@
 .vscode/
 .DS_Store
 *.pdf
-!MP3/llm_use/*.pdf
 */*.log
-data/
-tmp_*
-*mp3_dataset_demo*
-*/DESIGN.md
-MP3/*.txt

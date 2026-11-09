@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <ctime>
 #include <iostream>
 #include <logger.hpp>
 #include <mutex>
@@ -73,6 +72,7 @@ public:
   bool update(const std::vector<Node> &arrive, const std::string &sender);
   void close_suspicious();
   std::vector<Node> get_random_k_members(int k);
+  std::vector<Node> copy_memlist();
   std::string encode();
   void increment_self_heartbeat();
   void check_timeouts(const FailureTimeouts &timeout, PROTOCOL_MODE mode);
@@ -80,10 +80,10 @@ public:
   // skipped.
   std::vector<Node> decode(std::string &s);
   int get_node_id_from_config(const std::string& ip, const std::string& port);
+  static uint64_t hash(std::string ip);
 
 private:
   // Heartbeat, recvMessage and main all use this same resource.
   mutable std::mutex mu_;
   Logger &logger; // owned by GossipEngine
-  uint64_t hash(std::string ip);
 };

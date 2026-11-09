@@ -72,6 +72,11 @@ void MembershipList::list_mem() {
   }
 }
 
+std::vector<Node> MembershipList::copy_memlist() {
+  std::lock_guard<std::mutex> lk(mu_);
+  return nodes;
+}
+
 void MembershipList::list_mem_ids() {
   std::lock_guard<std::mutex> lk(mu_);
   for (Node &node: ring_nodes) {
@@ -381,7 +386,7 @@ uint64_t MembershipList::hash(std::string key) {
 }
 
 int MembershipList::get_node_id_from_config(const std::string& ip, const std::string& port) {
-    static auto configs = read_all_machine_config(); // Read config only on the first call
+    static auto configs = read_all_machine_config(); // 只在第一次呼叫時讀檔
     for (const auto& cfg : configs) {
         if (cfg.ip == ip && cfg.port == port) {
             return cfg.id;
