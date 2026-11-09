@@ -1,5 +1,6 @@
 # Distributed Heartbeat
 
+MP3 is a replicated key-value store built on MP2 (see [MP3](#mp3-replicated-key-value-store) below).
 MP2 is a gossip-based membership protocol (optional suspicion mode).
 MP1 is a distributed grep used to query every machine's MP2 log.
 
@@ -46,3 +47,38 @@ Local tests, 127.0.0.1 with ports 9081+:
 ./MP2/tests/test_normal_moves.sh   # join / leave / list_mem / list_self
 ./MP2/tests/test_suspect.sh        # switch suspect/nosuspect, display_suspects
 ```
+
+---
+
+# MP3: replicated key-value store
+
+Consistent-hashing ring, 5 replicas per key, modes `strong` (R = W = 3),
+`eventual-noRR` and `eventual-RR` (R = W = 2). Run everything from the repo root.
+
+## Build
+
+```sh
+make -C MP3        # MP3/bin/mp3
+```
+
+## Test
+
+```sh
+make -C MP3 test_demo                   # demo Tests 1-3 on 10 local nodes
+make -C MP3 test_demo ARGS="--seed 42"  # repeat a demo run
+```
+
+The demo test uses 127.0.0.1-10. On macOS add them once:
+`for i in $(seq 2 10); do sudo ifconfig lo0 alias 127.0.0.$i up; done`
+
+## Run
+
+```sh
+./deploy/MP3.sh deploy [id]  # sync and build on the VMs (stop nodes first)
+./deploy/MP3.sh start  [id]  # runs ./MP3/bin/mp3 -i <id> --cli on each VM
+./deploy/MP3.sh stop   [id]
+```
+
+MP3 commands (stdin): `put <key> <file>`, `get <key> <file>`, `ls <key>`, `liststore`,
+`getfromreplica <VM> <key> <file>`, `multiput <key> <VM1> ... <VMn>`,
+`consistency_mode {strong, eventual-noRR, eventual-RR}`, `list_mem`, `list_mem_ids`.
