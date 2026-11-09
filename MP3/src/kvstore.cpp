@@ -9,7 +9,7 @@ KVStore::KVStore(MembershipList* memlist, LocalStorage* local)
 {
     membership = memlist;
     storage = local;
-    SetMode(Mode::EVENTUAL_RR, true);
+    SetMode(Mode::STRONG, true);
 }
 
 void KVStore::SetMode(const Mode &m, bool initialize, int r, int w)

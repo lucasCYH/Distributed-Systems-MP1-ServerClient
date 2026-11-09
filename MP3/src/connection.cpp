@@ -139,6 +139,11 @@ std::optional<Response> rpc::Call(const Node &to, const Request &req,
     tv.tv_usec = (timeout.count() % 1000) * 1000;
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    // Close with RST instead of FIN: one connection per RPC would otherwise
+    // leave a TIME_WAIT socket per call and run out of ports under load. We
+    // only close after the whole response arrived (or we gave up on it).
+    linger lg{1, 0};
+    setsockopt(fd, SOL_SOCKET, SO_LINGER, &lg, sizeof(lg));
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;

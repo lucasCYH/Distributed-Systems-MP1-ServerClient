@@ -16,6 +16,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <utils.hpp>
+#include <bench.hpp>
 
 inline const std::string MACHINES_PATH = "MP3/config/machines-remote.txt";
 inline const std::string LOG_DIR = "MP3/logs";
@@ -28,6 +29,7 @@ Orchestrator::Orchestrator(int machine_id): _self_id(machine_id)
     local_storage = new LocalStorage(LOCAL_FILE_PATH);
     kv_store = new KVStore(&gossip->member_list, local_storage);
     logger = new Logger(log_path);
+    logger->info("==== VM" + std::to_string(machine_id) + " started ====");   // marks restarts in the log
     handler = new Handler(local_storage, kv_store, logger, _self_id);
     local_storage->Restore();
     if (auto saved = local_storage->LoadMode())
@@ -122,6 +124,9 @@ void Orchestrator::cli() {
             if (!(ss >> key >> file)) { std::cout << "Usage: get <key> <localfile>\n"; continue; }
 
             GetResult r = kv_store->Get(key);
+            if (r.status == Status::OK && kv_store->mode == Mode::EVENTUAL_RR)   // Get sent REPAIR to every replica
+                logger->info("get " + key + ": sent read repair tag=" + tagStr(r.tag) + " to " +
+                             std::to_string(gossip->member_list.get_replicas(key).size()) + " replicas");
             if (r.status == Status::OK && !writeFile(file, r.value)) {
                 std::cout << "Cannot write " << file << "\n"; continue;
             }
@@ -207,6 +212,10 @@ void Orchestrator::cli() {
                 else std::cout << "  WARNING: " << n.ip << " did not switch\n";
             }
             std::cout << "[consistency_mode] " << ok << "/" << total << " switched to " << m << "\n";
+
+        } else if (cmd == "bench") {
+            int nvms = static_cast<int>(read_all_machine_config(MACHINES_PATH).size());
+            benchCommand(ss, &gossip->member_list, _self_id, nvms);
 
         } else if (cmd == "list_mem") {
             gossip->list_mem();

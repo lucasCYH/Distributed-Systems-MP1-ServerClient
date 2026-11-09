@@ -33,7 +33,8 @@ ids() {
     fi
 }
 
-# Deploy also wipes MP3/.storage (data + saved mode), so new code starts clean.
+# Deploy also wipes MP3/.storage (data + saved mode) and the node logs
+# (MP3/logs/*.log, logs/machine.*.log), so new code starts clean.
 # Stop the nodes first; a node that is still running is skipped.
 deploy() {
     for id in $(ids "${1:-}"); do
@@ -44,7 +45,7 @@ deploy() {
             fi
             $SSH "$target" "mkdir -p ~/$DIR" \
             && rsync -az --delete "${EXCLUDE_OPTS[@]}" -e "$RSYNC_SSH" "$ROOT_DIR/" "$target:~/$DIR/" \
-            && $SSH "$target" "rm -rf ~/$DIR/MP3/.storage" \
+            && $SSH "$target" "rm -rf ~/$DIR/MP3/.storage ~/$DIR/MP3/logs/*.log ~/$DIR/logs/machine.*.log" \
             && $SSH "$target" "make -C ~/$DIR/MP3 clean && make -C ~/$DIR/MP3 && ln -sfn ~/$DIR/MP3 ~/MP3" >/dev/null \
             && $SSH "$target" "make -C ~/$DIR/MP1 clean && make -C ~/$DIR/MP1 && ln -sfn ~/$DIR/MP1 ~/MP1" >/dev/null \
             && echo "[ok]   deploy id=$id" || echo "[FAIL] deploy id=$id" \
