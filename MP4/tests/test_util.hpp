@@ -161,7 +161,7 @@ inline Node local_node(int port, int node_id = 0) {
 
 // Fresh, empty directory under MP3/bin/tests/tmp (tests run from the repo root).
 inline std::string tmp_dir(const std::string &name) {
-    std::string dir = "MP3/bin/tests/tmp/" + name;
+    std::string dir = "MP4/bin/tests/tmp/" + name;
     std::filesystem::remove_all(dir);
     std::filesystem::create_directories(std::filesystem::path(dir).parent_path());
     return dir;

@@ -9,17 +9,20 @@ OBJDIR := $(BINDIR)/obj
 
 SRCS := $(wildcard $(SRCDIR)/*.cpp)
 LIB_OBJS := $(patsubst $(SRCDIR)/%.cpp,$(OBJDIR)/%.o,$(SRCS))
-MAIN_OBJS := $(OBJDIR)/main.o $(OBJDIR)/agent_main.o $(OBJDIR)/leader_main.o
+MAIN_OBJS := $(OBJDIR)/main.o $(OBJDIR)/agent_main.o $(OBJDIR)/leader_main.o $(OBJDIR)/worker_main.o $(OBJDIR)/source_main.o
 OBJS := $(LIB_OBJS) $(MAIN_OBJS)
 DEPS := $(OBJS:.o=.d)
 
 TARGET := $(BINDIR)/mp3
 AGENT_BIN := $(BINDIR)/rs_agent
 LEADER_BIN := $(BINDIR)/rs_leader
+WORKER_BIN := $(BINDIR)/rs_worker
+SOURCE_BIN := $(BINDIR)/rs_source
+OP_IDENTITY_BIN := $(BINDIR)/op_identity
 
 .PHONY: all clean run
 
-all: $(TARGET) $(AGENT_BIN) $(LEADER_BIN)
+all: $(TARGET) $(AGENT_BIN) $(LEADER_BIN) $(WORKER_BIN) $(SOURCE_BIN) $(OP_IDENTITY_BIN)
 
 $(TARGET): $(LIB_OBJS) $(OBJDIR)/main.o
 	$(CXX) $^ -o $@ $(LDFLAGS)
@@ -29,6 +32,15 @@ $(AGENT_BIN): $(LIB_OBJS) $(OBJDIR)/agent_main.o
 
 $(LEADER_BIN): $(LIB_OBJS) $(OBJDIR)/leader_main.o
 	$(CXX) $^ -o $@ $(LDFLAGS)
+
+$(WORKER_BIN): $(LIB_OBJS) $(OBJDIR)/worker_main.o
+	$(CXX) $^ -o $@ $(LDFLAGS)
+
+$(SOURCE_BIN): $(LIB_OBJS) $(OBJDIR)/source_main.o
+	$(CXX) $^ -o $@ $(LDFLAGS)
+
+$(OP_IDENTITY_BIN): apps/op_identity.cpp | $(BINDIR)
+	$(CXX) $(CXXFLAGS) $< -o $@ $(LDFLAGS)
 
 $(OBJDIR)/%.o: $(SRCDIR)/%.cpp | $(OBJDIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
@@ -55,7 +67,7 @@ clean:
 TESTDIR       := $(BINDIR)/tests
 TEST_OBJDIR   := $(TESTDIR)/obj
 TEST_CXXFLAGS := $(CXXFLAGS) -D_GLIBCXX_ASSERTIONS -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE
-TESTS         := test_dkvs_client test_agent_leader
+TESTS         := test_dkvs_client test_agent_leader test_pipeline
 TEST_BINS     := $(addprefix $(TESTDIR)/,$(TESTS))
 TEST_LIB_OBJS := $(patsubst $(SRCDIR)/%.cpp,$(TEST_OBJDIR)/%.o,$(wildcard $(SRCDIR)/*.cpp))
 
