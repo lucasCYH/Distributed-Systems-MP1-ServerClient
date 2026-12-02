@@ -83,24 +83,35 @@ uint64_t RainStormSource::run()
             }
         }
 
-        std::vector<RouteEntry> routes_snap;
-        {
-            std::lock_guard<std::mutex> lock(routes_mx);
-            routes_snap = stage1_routes;
-        }
-        if (routes_snap.empty())
-        {
-            continue;
-        }
-
         std::string key = std::to_string(line_num);
         std::string tuple_id = "src_" + key;
-        size_t idx = hash_partition(key, routes_snap.size());
-        const RouteEntry &dst = routes_snap[idx];
-
         std::string msg = "TUPLE|source|" + tuple_id + "|" +
                           escape_field(key) + "|" + escape_field(line);
-        net::call(dst.ip, dst.port, msg, 2000);
+        std::string expected_ack = "ACK|" + tuple_id;
+
+        // Retry until downstream ACKs (handles Stage 1 task crash/restart cleanly).
+        while (!stop_requested)
+        {
+            std::vector<RouteEntry> routes_snap;
+            {
+                std::lock_guard<std::mutex> lock(routes_mx);
+                routes_snap = stage1_routes;
+            }
+            if (routes_snap.empty())
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                continue;
+            }
+
+            size_t idx = hash_partition(key, routes_snap.size());
+            const RouteEntry &dst = routes_snap[idx];
+            std::optional<std::string> ack = net::call(dst.ip, dst.port, msg, 1000);
+            if (ack.has_value() && *ack == expected_ack)
+            {
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        }
         audit_logger->log("SOURCE_SENT id=" + tuple_id);
     }
 

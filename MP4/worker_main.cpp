@@ -25,6 +25,9 @@ int main(int argc, char **argv)
         if (arg == "--task" && has_val)           cfg.task_id = argv[++i];
         else if (arg == "--stage" && has_val)     cfg.stage = std::atoi(argv[++i]);
         else if (arg == "--final" && has_val)     cfg.is_final_stage = (std::atoi(argv[++i]) != 0);
+        else if (arg == "--eo" && has_val)        cfg.exactly_once = (std::atoi(argv[++i]) != 0);
+        else if (arg == "--stateful" && has_val)  cfg.is_stateful = (std::atoi(argv[++i]) != 0);
+        else if (arg == "--batch" && has_val)     cfg.batch_size = std::atoi(argv[++i]);
         else if (arg == "--op" && has_val)        cfg.op_exe = argv[++i];
         else if (arg == "--args" && has_val)      cfg.op_args = argv[++i];
         else if (arg == "--audit" && has_val)     cfg.audit_file = argv[++i];

@@ -19,10 +19,13 @@ LEADER_BIN := $(BINDIR)/rs_leader
 WORKER_BIN := $(BINDIR)/rs_worker
 SOURCE_BIN := $(BINDIR)/rs_source
 OP_IDENTITY_BIN := $(BINDIR)/op_identity
+OP_FILTER_BIN := $(BINDIR)/op_filter
+OP_AGGREGATE_BIN := $(BINDIR)/op_aggregate
+OP_TRANSFORM_BIN := $(BINDIR)/op_transform
 
 .PHONY: all clean run
 
-all: $(TARGET) $(AGENT_BIN) $(LEADER_BIN) $(WORKER_BIN) $(SOURCE_BIN) $(OP_IDENTITY_BIN)
+all: $(TARGET) $(AGENT_BIN) $(LEADER_BIN) $(WORKER_BIN) $(SOURCE_BIN) $(OP_IDENTITY_BIN) $(OP_FILTER_BIN) $(OP_AGGREGATE_BIN) $(OP_TRANSFORM_BIN)
 
 $(TARGET): $(LIB_OBJS) $(OBJDIR)/main.o
 	$(CXX) $^ -o $@ $(LDFLAGS)
@@ -41,6 +44,15 @@ $(SOURCE_BIN): $(LIB_OBJS) $(OBJDIR)/source_main.o
 
 $(OP_IDENTITY_BIN): apps/op_identity.cpp | $(BINDIR)
 	$(CXX) $(CXXFLAGS) $< -o $@ $(LDFLAGS)
+
+$(OP_FILTER_BIN): apps/op_filter.cpp $(OBJDIR)/rs_tuple.o $(OBJDIR)/rs_common.o | $(BINDIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDFLAGS)
+
+$(OP_AGGREGATE_BIN): apps/op_aggregate.cpp $(OBJDIR)/rs_tuple.o $(OBJDIR)/rs_common.o | $(BINDIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDFLAGS)
+
+$(OP_TRANSFORM_BIN): apps/op_transform.cpp $(OBJDIR)/rs_tuple.o $(OBJDIR)/rs_common.o | $(BINDIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@ $(LDFLAGS)
 
 $(OBJDIR)/%.o: $(SRCDIR)/%.cpp | $(OBJDIR)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
@@ -67,7 +79,7 @@ clean:
 TESTDIR       := $(BINDIR)/tests
 TEST_OBJDIR   := $(TESTDIR)/obj
 TEST_CXXFLAGS := $(CXXFLAGS) -D_GLIBCXX_ASSERTIONS -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE
-TESTS         := test_dkvs_client test_agent_leader test_pipeline
+TESTS         := test_dkvs_client test_agent_leader test_pipeline test_exactly_once test_autoscaling
 TEST_BINS     := $(addprefix $(TESTDIR)/,$(TESTS))
 TEST_LIB_OBJS := $(patsubst $(SRCDIR)/%.cpp,$(TEST_OBJDIR)/%.o,$(wildcard $(SRCDIR)/*.cpp))
 

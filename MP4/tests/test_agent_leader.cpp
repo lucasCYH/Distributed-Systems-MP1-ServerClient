@@ -52,8 +52,8 @@ TEST(leader_spawns_lists_kills_and_terminates_tasks) {
 
     // Spawn 2 real processes (/bin/sleep 30) and verify round-robin placement.
     rs::TaskInfo t1, t2;
-    CHECK(leader.spawn_task(1, "s1_t0", "/bin/sleep", {"30"}, "op_sleep", "30", "audit1.log", &t1));
-    CHECK(leader.spawn_task(1, "s1_t1", "/bin/sleep", {"30"}, "op_sleep", "30", "audit2.log", &t2));
+    CHECK(leader.spawn_task(1, "s1_t0", "/bin/sleep", {"30"}, "op_sleep", "30", "audit1.log", 0, false, false, &t1));
+    CHECK(leader.spawn_task(1, "s1_t1", "/bin/sleep", {"30"}, "op_sleep", "30", "audit2.log", 0, false, false, &t2));
 
     CHECK_EQ(t1.vm_id, 1);
     CHECK_EQ(t2.vm_id, 2);
