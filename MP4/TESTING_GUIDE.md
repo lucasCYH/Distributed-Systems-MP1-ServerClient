@@ -33,7 +33,7 @@ SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk make -C MP4 test
 # 1. 同步程式碼並在 10 台 VM 編譯 MP1 + MP4
 ./MP4/scripts/cluster.sh deploy
 
-# 2. 下載並解壓 MP4-data.zip 到每台 VM 的 MP4/data/
+# 2. 將本機 MP4/MP4-data.zip 派發到每台 VM 的 MP4/data/ 並解壓
 ./MP4/scripts/cluster.sh fetch_data
 
 # 3. 啟動 10 台 VM 的常駐服務 (MP1 server + MP3 DKVS + rs_agent)

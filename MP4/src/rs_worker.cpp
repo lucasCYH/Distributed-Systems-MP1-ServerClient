@@ -41,8 +41,13 @@ void RainStormWorker::recover_from_dkvs()
         return;
     }
 
-    // Read <task_id>_meta to find how many log batches were persisted before crash.
-    std::optional<std::string> meta = dkvs_client->Get(config.task_id + "_meta");
+    // Prefix WAL keys with dkvs_dest_file so different runs never collide in DKVS.
+    const std::string wal_prefix = config.dkvs_dest_file.empty()
+        ? config.task_id
+        : (config.dkvs_dest_file + "_" + config.task_id);
+
+    // Read <wal_prefix>_meta to find how many log batches were persisted before crash.
+    std::optional<std::string> meta = dkvs_client->Get(wal_prefix + "_meta");
     if (!meta.has_value())
     {
         return; // Fresh task with no prior log
@@ -52,7 +57,7 @@ void RainStormWorker::recover_from_dkvs()
     for (uint64_t seq = 0; seq < count; ++seq)
     {
         std::optional<std::string> batch = dkvs_client->Get(
-            config.task_id + "_log_" + std::to_string(seq));
+            wal_prefix + "_log_" + std::to_string(seq));
         if (!batch.has_value())
         {
             continue;
@@ -223,13 +228,17 @@ void RainStormWorker::flusher_loop()
 
         if (!batch.empty() && dkvs_client)
         {
+            const std::string wal_prefix = config.dkvs_dest_file.empty()
+                ? config.task_id
+                : (config.dkvs_dest_file + "_" + config.task_id);
+
             // Split into < 900 KiB chunks to respect the 1 MiB DKVS limit.
             std::string chunk;
             for (const std::string &ln : batch)
             {
                 if (!chunk.empty() && chunk.size() + ln.size() + 1 > SAFE_DKVS_CHUNK_BYTES)
                 {
-                    std::string key = config.task_id + "_log_" + std::to_string(next_log_seq++);
+                    std::string key = wal_prefix + "_log_" + std::to_string(next_log_seq++);
                     dkvs_client->Put(key, chunk);
                     chunk.clear();
                 }
@@ -238,10 +247,10 @@ void RainStormWorker::flusher_loop()
             }
             if (!chunk.empty())
             {
-                std::string key = config.task_id + "_log_" + std::to_string(next_log_seq++);
+                std::string key = wal_prefix + "_log_" + std::to_string(next_log_seq++);
                 dkvs_client->Put(key, chunk);
             }
-            dkvs_client->Put(config.task_id + "_meta", std::to_string(next_log_seq));
+            dkvs_client->Put(wal_prefix + "_meta", std::to_string(next_log_seq));
 
             {
                 std::lock_guard<std::mutex> lock(log_mx);

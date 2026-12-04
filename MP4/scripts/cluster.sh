@@ -28,6 +28,7 @@ EXCLUDE_OPTS=(
     --exclude='logs/'
     --exclude='.venv'
     --exclude='.DS_Store'
+    --exclude='MP4/data/'
 )
 
 host_of() {
@@ -56,38 +57,55 @@ deploy() {
 }
 
 fetch_data() {
-    local url="<DATASET_URL>/MP4-data.zip"
+    local zip_path="$REPO_ROOT/MP4/MP4-data.zip"
+    if [ ! -f "$zip_path" ]; then
+        echo "[FAIL] Missing $zip_path" >&2
+        return 1
+    fi
     for id in $(ids "${1:-}"); do
         (
             target=$(host_of "$id")
-            $SSH "$target" "mkdir -p ~/$DIR/MP4/data && cd ~/$DIR/MP4/data && curl -fsSL -o MP4-data.zip '$url' && unzip -o MP4-data.zip >/dev/null" \
+            $SSH "$target" "mkdir -p ~/$DIR/MP4/data" \
+            && rsync -az -e "$RSYNC_SSH" "$zip_path" "$target:~/$DIR/MP4/data/MP4-data.zip" \
+            && $SSH "$target" "cd ~/$DIR/MP4/data && unzip -o MP4-data.zip >/dev/null" \
             && echo "[ok]   fetch_data id=$id" || echo "[FAIL] fetch_data id=$id"
         ) &
     done
     wait
 }
 
+start_one() {
+    local id="$1"
+    local target
+    target=$(host_of "$id")
+    $SSH "$target" "cd ~/$DIR && mkdir -p logs MP4/logs || exit 1
+        nohup ./MP1/bins/server -i $id > logs/mp1_server_$id.log 2>&1 < /dev/null &
+        : > cmd_mp3_$id.txt
+        nohup sh -c 'tail -f cmd_mp3_$id.txt | ./MP4/bin/mp3 -i $id --cli' > logs/mp3_$id.log 2>&1 < /dev/null &
+        nohup ./MP4/bin/rs_agent -i $id > logs/rs_agent_$id.log 2>&1 < /dev/null &" \
+    && echo "[ok]   start id=$id" || echo "[FAIL] start id=$id"
+}
+
 start() {
-    for id in $(ids "${1:-}"); do
-        (
-            target=$(host_of "$id")
-            $SSH "$target" "cd ~/$DIR && mkdir -p logs MP4/logs && \
-                nohup ./MP1/bins/server -i $id > logs/mp1_server_$id.log 2>&1 < /dev/null & \
-                : > cmd_mp3_$id.txt && \
-                nohup sh -c 'tail -f cmd_mp3_$id.txt | ./MP4/bin/mp3 -i $id --cli' > logs/mp3_$id.log 2>&1 < /dev/null & \
-                nohup ./MP4/bin/rs_agent -i $id > logs/rs_agent_$id.log 2>&1 < /dev/null &" \
-            && echo "[ok]   start id=$id" || echo "[FAIL] start id=$id"
-        ) &
+    if [ -n "${1:-}" ]; then
+        start_one "$1"
+        return
+    fi
+    # Start VM1 (introducer) first so VM2..VM10 can join reliably.
+    start_one 1
+    sleep 1
+    for id in $(seq 2 "${#HOSTS[@]}"); do
+        start_one "$id" &
     done
     wait
-    echo "Tip: on VM1, send 'consistency_mode eventual_norr' to cmd_mp3_1.txt if needed for N=3, R=2, W=2."
+    echo "Tip: on VM1, send 'consistency_mode eventual-noRR' to cmd_mp3_1.txt for N=3, R=2, W=2."
 }
 
 stop() {
     for id in $(ids "${1:-}"); do
         (
             target=$(host_of "$id")
-            $SSH "$target" "pkill -9 -u \$(id -un) -x mp3; pkill -9 -u \$(id -un) -x rs_agent; pkill -9 -u \$(id -un) -x rs_leader; pkill -9 -u \$(id -un) -x rs_worker; pkill -9 -u \$(id -un) -x rs_source; pkill -9 -u \$(id -un) -x server; pkill -9 -u \$(id -un) -f 'tail -f cmd_mp3'; true" \
+            $SSH "$target" "pkill -9 -u \$(id -un) -x mp3; pkill -9 -u \$(id -un) -x rs_agent; pkill -9 -u \$(id -un) -x rs_leader; pkill -9 -u \$(id -un) -x rs_worker; pkill -9 -u \$(id -un) -x rs_source; pkill -9 -u \$(id -un) -x server; pkill -9 -u \$(id -un) -f '[t]ail -f cmd_mp3'; true" \
             && echo "[ok]   stop id=$id" || echo "[FAIL] stop id=$id"
         ) &
     done

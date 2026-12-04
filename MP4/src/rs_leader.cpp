@@ -381,7 +381,7 @@ void RainStormLeader::monitor_loop()
                     else
                     {
                         active_tasks[i].missed_pings++;
-                        if (active_tasks[i].missed_pings >= 3)
+                        if (active_tasks[i].missed_pings >= 5)
                         {
                             TaskInfo dead = active_tasks[i];
                             active_tasks.erase(active_tasks.begin() + static_cast<long>(i));
@@ -696,7 +696,11 @@ bool RainStormLeader::dump_log(int vm_id, pid_t pid, const std::string &filename
         return false;
     }
 
-    std::optional<std::string> meta = dkvs.Get(target_task_id + "_meta");
+    const std::string wal_prefix = current_run.dkvs_dest_file.empty()
+        ? target_task_id
+        : (current_run.dkvs_dest_file + "_" + target_task_id);
+
+    std::optional<std::string> meta = dkvs.Get(wal_prefix + "_meta");
     if (!meta.has_value())
     {
         std::cout << "dump_log failed: no DKVS log for " << target_task_id << std::endl;
@@ -713,7 +717,7 @@ bool RainStormLeader::dump_log(int vm_id, pid_t pid, const std::string &filename
     uint64_t count = static_cast<uint64_t>(std::strtoull(meta->c_str(), nullptr, 10));
     for (uint64_t seq = 0; seq < count; ++seq)
     {
-        std::optional<std::string> chunk = dkvs.Get(target_task_id + "_log_" + std::to_string(seq));
+        std::optional<std::string> chunk = dkvs.Get(wal_prefix + "_log_" + std::to_string(seq));
         if (chunk.has_value())
         {
             ofs << *chunk;
