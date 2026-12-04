@@ -45,7 +45,12 @@ const VMEndpoint *RainStormLeader::find_vm(int vm_id) const
 bool RainStormLeader::start_run(const RunSpec &spec)
 {
     current_run = spec;
+    if (current_run.input_rate <= 0 && current_run.batch_size < 200)
+    {
+        current_run.batch_size = 200;
+    }
     current_run_id = iso_timestamp_now();
+    run_start_time = std::chrono::steady_clock::now();
     next_port_counter.store(spec.base_worker_port);
     next_task_seq.store(spec.tasks_per_stage);
 
@@ -84,7 +89,7 @@ bool RainStormLeader::start_run(const RunSpec &spec)
                 "--final", is_final ? "1" : "0",
                 "--eo", spec.exactly_once ? "1" : "0",
                 "--stateful", is_stateful ? "1" : "0",
-                "--batch", std::to_string(spec.batch_size),
+                "--batch", std::to_string(current_run.batch_size),
                 "--op", op_exe,
                 "--args", op_args,
                 "--audit", audit_file,
@@ -781,6 +786,77 @@ bool RainStormLeader::final_stage_output(const std::string &dkvs_dest_file,
     ofs.close();
     std::cout << "final_stage_output completed: wrote " << out_filename << std::endl;
     return true;
+}
+
+void RainStormLeader::wait_source_done()
+{
+    TaskInfo src{};
+    bool found = false;
+    {
+        std::lock_guard<std::mutex> lock(tasks_mx);
+        for (const TaskInfo &t : active_tasks)
+        {
+            if (t.stage == 0)
+            {
+                src = t;
+                found = true;
+                break;
+            }
+        }
+    }
+    if (!found)
+    {
+        std::cout << "wait_source_done: no source task active." << std::endl;
+        return;
+    }
+
+    // Poll Source process via its Agent until it finishes reading and streaming all tuples.
+    while (true)
+    {
+        auto reply = net::call(src.vm_ip, src.agent_port, "CHECK|" + std::to_string(src.pid), 2000);
+        if (reply.has_value() && *reply == "DEAD")
+        {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+
+    // Drain final-stage workers so all buffered DKVS outputs are flushed before stopping timer.
+    std::vector<TaskInfo> finals;
+    {
+        std::lock_guard<std::mutex> lock(tasks_mx);
+        for (const TaskInfo &t : active_tasks)
+        {
+            if (t.is_final_stage && t.worker_port > 0)
+            {
+                finals.push_back(t);
+            }
+        }
+    }
+
+    uint64_t total_out = 0;
+    for (const TaskInfo &f : finals)
+    {
+        net::call(f.vm_ip, f.worker_port, "DRAIN", 5000);
+        auto st = net::call(f.vm_ip, f.worker_port, "GET_STATS", 2000);
+        if (st.has_value())
+        {
+            auto p = split_char(*st, '|');
+            if (p.size() >= 2 && p[0] == "STATS")
+            {
+                total_out += static_cast<uint64_t>(std::strtoull(p[1].c_str(), nullptr, 10));
+            }
+        }
+    }
+
+    double elapsed = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - run_start_time).count();
+    double tps = (elapsed > 0.0) ? (static_cast<double>(total_out) / elapsed) : 0.0;
+
+    std::cout << "RESULT|rainstorm|" << current_run.dkvs_dest_file
+              << "|out_tuples=" << total_out
+              << "|elapsed_sec=" << elapsed
+              << "|tps=" << tps << std::endl;
 }
 
 void RainStormLeader::terminate_run()

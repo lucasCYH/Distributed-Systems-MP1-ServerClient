@@ -63,6 +63,127 @@ uint64_t RainStormSource::run()
     audit_logger->log("SOURCE_START file=" + config.input_file +
                       " rate=" + std::to_string(config.input_rate));
 
+    using clock = std::chrono::steady_clock;
+    auto start_time = clock::now();
+
+    // High-throughput batch mode when input_rate <= 0 (used for Spark vs RainStorm benchmarks).
+    if (config.input_rate <= 0)
+    {
+        std::vector<RouteEntry> routes_snap;
+        {
+            std::lock_guard<std::mutex> lock(routes_mx);
+            routes_snap = stage1_routes;
+        }
+        size_t n_targets = routes_snap.size();
+        if (n_targets == 0)
+        {
+            return 0;
+        }
+
+        struct BatchJob
+        {
+            size_t target_idx;
+            std::string batch_id;
+            std::string msg;
+        };
+
+        std::mutex bq_mx;
+        std::condition_variable bq_cv;
+        std::queue<BatchJob> bq;
+        bool b_done = false;
+
+        auto batch_sender = [&]() {
+            while (true)
+            {
+                BatchJob job;
+                {
+                    std::unique_lock<std::mutex> lock(bq_mx);
+                    bq_cv.wait(lock, [&]() { return stop_requested || !bq.empty() || b_done; });
+                    if (stop_requested || (bq.empty() && b_done)) return;
+                    job = std::move(bq.front());
+                    bq.pop();
+                    bq_cv.notify_all();
+                }
+
+                std::string expected = "ACK_BATCH|" + job.batch_id;
+                while (!stop_requested)
+                {
+                    std::vector<RouteEntry> cur_routes;
+                    {
+                        std::lock_guard<std::mutex> lock(routes_mx);
+                        cur_routes = stage1_routes;
+                    }
+                    if (cur_routes.empty()) break;
+                    const RouteEntry &dst = cur_routes[job.target_idx % cur_routes.size()];
+                    auto ack = net::call(dst.ip, dst.port, job.msg, 10000);
+                    if (ack.has_value() && *ack == expected) break;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+                }
+            }
+        };
+
+        std::vector<std::thread> b_threads;
+        for (size_t i = 0; i < NUM_SENDER_THREADS; ++i)
+        {
+            b_threads.emplace_back(batch_sender);
+        }
+
+        constexpr size_t BATCH_TUPLES = 1000;
+        constexpr size_t MAX_BATCH_BYTES = 600 * 1024;
+        std::vector<std::string> bufs(n_targets);
+        std::vector<size_t> counts(n_targets, 0);
+        uint64_t batch_seq = 0;
+        uint64_t line_num = 0;
+        std::string line;
+
+        auto flush_target = [&](size_t t) {
+            if (bufs[t].empty()) return;
+            std::string bid = "b" + std::to_string(++batch_seq);
+            std::string wire = "TUPLE_BATCH|source|" + bid + "|" + bufs[t];
+            bufs[t].clear();
+            counts[t] = 0;
+            {
+                std::unique_lock<std::mutex> lock(bq_mx);
+                bq_cv.wait(lock, [&]() { return stop_requested || bq.size() < 64; });
+                if (stop_requested) return;
+                bq.push(BatchJob{t, std::move(bid), std::move(wire)});
+            }
+            bq_cv.notify_one();
+        };
+
+        while (!stop_requested && std::getline(ifs, line))
+        {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            ++line_num;
+            std::string key = std::to_string(line_num);
+            std::string tid = "src_" + key;
+            size_t idx = hash_partition(key, n_targets);
+            if (!bufs[idx].empty()) bufs[idx].push_back('\n');
+            bufs[idx] += tid + "\t" + escape_field(key) + "\t" + escape_field(line);
+            counts[idx]++;
+            if (counts[idx] >= BATCH_TUPLES || bufs[idx].size() >= MAX_BATCH_BYTES)
+            {
+                flush_target(idx);
+            }
+        }
+        for (size_t t = 0; t < n_targets; ++t) flush_target(t);
+
+        {
+            std::lock_guard<std::mutex> lock(bq_mx);
+            b_done = true;
+        }
+        bq_cv.notify_all();
+        for (std::thread &th : b_threads)
+        {
+            if (th.joinable()) th.join();
+        }
+
+        double elapsed = std::chrono::duration<double>(clock::now() - start_time).count();
+        audit_logger->log("SOURCE_DONE total_lines=" + std::to_string(line_num) +
+                          " elapsed_sec=" + std::to_string(elapsed));
+        return line_num;
+    }
+
     // Bounded queue of (key, tuple_id, wire_msg) fed at exact INPUT_RATE
     // and drained concurrently by NUM_SENDER_THREADS so single-tuple RTT
     // never throttles throughput below INPUT_RATE.
@@ -129,9 +250,6 @@ uint64_t RainStormSource::run()
     {
         senders.emplace_back(sender_fn);
     }
-
-    using clock = std::chrono::steady_clock;
-    auto start_time = clock::now();
 
     uint64_t line_num = 0;
     std::string line;

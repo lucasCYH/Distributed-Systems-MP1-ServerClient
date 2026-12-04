@@ -13,6 +13,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 #include <dkvs_client.hpp>
@@ -179,9 +180,18 @@ int main(int argc, char **argv)
               << "Commands: RainStorm ... | list_tasks | kill_task <vm_id> <pid> | "
               << "dump_log <vm_id> <pid> <file> | final_stage_output <dest> | terminate_run | quit\n";
 
+    bool interactive = (::isatty(STDIN_FILENO) != 0);
     std::string line;
-    while (std::cout << "> " << std::flush && std::getline(std::cin, line))
+    while (true)
     {
+        if (interactive)
+        {
+            std::cout << "> " << std::flush;
+        }
+        if (!std::getline(std::cin, line))
+        {
+            break;
+        }
         std::vector<std::string> tokens = tokenize_shell_line(line);
         if (tokens.empty())
         {
@@ -224,6 +234,10 @@ int main(int argc, char **argv)
         else if (cmd == "terminate_run")
         {
             leader.terminate_run();
+        }
+        else if (cmd == "wait_done")
+        {
+            leader.wait_source_done();
         }
         else if (cmd == "quit" || cmd == "exit")
         {

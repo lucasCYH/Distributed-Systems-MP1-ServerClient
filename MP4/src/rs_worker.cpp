@@ -443,6 +443,132 @@ std::string RainStormWorker::handle_request(const std::string &req)
         set_routes(deserialize_routes(payload));
         return "OK";
     }
+    if (cmd == "TUPLE_BATCH")
+    {
+        // High-throughput batch format (used in max-throughput benchmarks when INPUT_RATE=0):
+        // TUPLE_BATCH|<sender_id>|<batch_id>|<rec1>\n<rec2>...
+        // where each record is: <tuple_id>\t<esc_key>\t<esc_val>
+        if (parts.size() < 4)
+        {
+            return "ERR|bad_batch";
+        }
+        in_flight_tuples.fetch_add(1);
+        struct InFlightGuard {
+            std::atomic<int> &cnt;
+            ~InFlightGuard() { cnt.fetch_sub(1); }
+        } guard{in_flight_tuples};
+
+        const std::string &batch_id = parts[2];
+        std::vector<std::string> recs = split_char(parts[3], '\n');
+
+        std::vector<RouteEntry> routes_snap;
+        if (!config.is_final_stage)
+        {
+            std::lock_guard<std::mutex> lock(routes_mx);
+            routes_snap = downstream_routes;
+        }
+
+        // Group outgoing tuples per downstream task so we send 1 batch RPC per target.
+        std::vector<std::string> per_target_payloads(routes_snap.size());
+        std::vector<std::string> wal_lines;
+        uint64_t out_count = 0;
+
+        for (const std::string &rec : recs)
+        {
+            if (rec.empty()) continue;
+            size_t t1 = rec.find('\t');
+            if (t1 == std::string::npos) continue;
+            size_t t2 = rec.find('\t', t1 + 1);
+            if (t2 == std::string::npos) continue;
+
+            total_received.fetch_add(1);
+            std::string tuple_id = rec.substr(0, t1);
+            std::string key = unescape_field(rec.substr(t1 + 1, t2 - t1 - 1));
+            std::string value = unescape_field(rec.substr(t2 + 1));
+
+            if (config.exactly_once)
+            {
+                std::lock_guard<std::mutex> lock(state_mx);
+                if (processed_inputs.find(tuple_id) != processed_inputs.end())
+                {
+                    continue;
+                }
+                processed_inputs.insert(tuple_id);
+                wal_lines.push_back("IN|" + tuple_id);
+            }
+
+            std::vector<std::pair<std::string, std::string>> outputs = op_proc.process(key, value);
+            for (size_t idx = 0; idx < outputs.size(); ++idx)
+            {
+                const std::string &out_k = outputs[idx].first;
+                const std::string &out_v = outputs[idx].second;
+                std::string out_id = tuple_id + "#" + std::to_string(idx);
+                ++out_count;
+
+                if (config.exactly_once)
+                {
+                    wal_lines.push_back("OUT|" + out_id + "|" +
+                                        escape_field(out_k) + "|" +
+                                        escape_field(out_v));
+                }
+
+                if (config.is_final_stage)
+                {
+                    if (dkvs_client && !config.dkvs_dest_file.empty())
+                    {
+                        std::lock_guard<std::mutex> lock(final_mx);
+                        if (config.is_stateful)
+                        {
+                            stateful_latest[out_k] = out_v;
+                            stateful_dirty = true;
+                        }
+                        else
+                        {
+                            final_out_buffer.push_back(out_v);
+                        }
+                    }
+                    std::lock_guard<std::mutex> lock(cb_mx);
+                    if (final_cb) final_cb(out_id, out_k, out_v);
+                }
+                else if (!routes_snap.empty())
+                {
+                    size_t target_idx = hash_partition(out_k, routes_snap.size());
+                    if (!per_target_payloads[target_idx].empty())
+                    {
+                        per_target_payloads[target_idx].push_back('\n');
+                    }
+                    per_target_payloads[target_idx] +=
+                        out_id + "\t" + escape_field(out_k) + "\t" + escape_field(out_v);
+                }
+            }
+        }
+
+        if (config.exactly_once && !wal_lines.empty())
+        {
+            enqueue_log_lines(wal_lines, true);
+        }
+
+        if (!config.is_final_stage)
+        {
+            for (size_t i = 0; i < routes_snap.size(); ++i)
+            {
+                if (per_target_payloads[i].empty()) continue;
+                std::string sub_bid = batch_id + "_" + std::to_string(i);
+                std::string fwd = "TUPLE_BATCH|" + config.task_id + "|" +
+                                  sub_bid + "|" + per_target_payloads[i];
+                std::string expected = "ACK_BATCH|" + sub_bid;
+                for (int attempt = 0; attempt < 10; ++attempt)
+                {
+                    auto ack = net::call(routes_snap[i].ip, routes_snap[i].port, fwd, 10000);
+                    if (ack.has_value() && *ack == expected) break;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+                }
+            }
+        }
+
+        audit_logger->log("OUTPUT_BATCH id=" + batch_id + " out_count=" + std::to_string(out_count));
+        return "ACK_BATCH|" + batch_id;
+    }
     if (cmd == "TUPLE")
     {
         // Format: TUPLE|<sender_id>|<tuple_id>|<esc_key>|<esc_val>

@@ -29,6 +29,7 @@ EXCLUDE_OPTS=(
     --exclude='.venv'
     --exclude='.DS_Store'
     --exclude='MP4/data/'
+    --exclude='MP4/bench_data/'
 )
 
 host_of() {

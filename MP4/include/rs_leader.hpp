@@ -2,6 +2,7 @@
 
 #include <sys/types.h>
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -119,6 +120,9 @@ public:
     // Demo command: shut down all RainStorm processes across all VMs.
     void terminate_run();
 
+    // Benchmark helper: wait until Source exits, drain final stage, and print RESULT|rainstorm|...
+    void wait_source_done();
+
     AuditLogger &audit() { return *audit_logger; }
 
 private:
@@ -139,6 +143,7 @@ private:
 
     RunSpec current_run;
     std::string current_run_id;
+    std::chrono::steady_clock::time_point run_start_time;
     std::atomic<int> next_port_counter;
     std::atomic<int> next_task_seq;
 
