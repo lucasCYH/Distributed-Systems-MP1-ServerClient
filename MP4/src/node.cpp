@@ -98,7 +98,7 @@ Node MembershipList::get_self() {
 
 std::vector<Node> MembershipList::get_replicas(std::string key) {
   uint64_t key_id = SHA1::hash64(key);
-  int N = 5;
+  int N = 3; // MP4 requires replication factor N = 3
   std::vector<Node> replicaList;
 
   if (ring_nodes.empty()) return replicaList;
